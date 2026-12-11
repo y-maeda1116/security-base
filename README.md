@@ -98,7 +98,7 @@ uv run mypy src
 ## 他リポジトリからの呼び出し方 (Reusable Workflows)
 
 reusable workflow は各リポジトリに配布したローカルコピー (`./.github/workflows/reusable-*.yml`) を参照する。
-テンプレートリポジトリ (python-template-base / ts-template-base / template-go-cross / template-rust-cross) には tools/sync が自動配布する。
+テンプレートリポジトリ (python-template-base / ts-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) には tools/sync が自動配布する。
 `y-maeda1116/security-base/...@main` のようなブランチ直接参照はピン留めされず、Scorecard の
 Pinned-Dependencies チェックで減点されるため使わない。
 
@@ -310,7 +310,7 @@ eslint-plugin-security に存在しないルール名も含んでいたため)�
 main ブランチにマージされた変更のうち同期対象ファイル
 (reusable workflows / `configs/` / `scripts/` / `CODEOWNERS`) に
 該当するものがある場合、`Sync Templates` ワークフローが自動でテンプレートリポジトリ
-(python-template-base / ts-template-base / template-go-cross / template-rust-cross) へ同期PRを作成します。
+(python-template-base / ts-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) へ同期PRを作成します。
 
 - ツール本体: `tools/sync` (Go)
 - 設定: `tools/sync/config.yaml` (同期対象ファイルと配布先ターゲット)
@@ -320,7 +320,7 @@ main ブランチにマージされた変更のうち同期対象ファイル
   (同期対象から外した旧ファイル用)
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
-  (対象4リポのみ、Contents / Pull requests / Workflows の読み書き権限)
+  (対象6リポのみ、Contents / Pull requests / Workflows の読み書き権限)
 - 差分がない場合はスキップ (同一内容のPRが既に開いていても、新規ブランチの差分が
   空にならない限りPRが新規作成される点に注意)
 - `dependabot.yml` は同期対象外。security-base 自身のものは gomod
@@ -345,6 +345,17 @@ actions 設定) を `gh-infra/y-maeda1116/` の YAML で宣言的に管理しま
 gh infra plan gh-infra/y-maeda1116/    # 差分確認
 gh infra apply gh-infra/y-maeda1116/   # 適用 (ローカル実行のみ)
 ```
+
+`--template` で選べるテンプレート:
+
+| 値 | リポジトリ | 用途 |
+|---|---|---|
+| `ts` | ts-template-base | TypeScript のライブラリ・CLI |
+| `py` | python-template-base | Python のライブラリ・CLI |
+| `go` | template-go-cross | Go の CLI + デスクトップ (Wails) |
+| `rust` | template-rust-cross | Rust の CLI + デスクトップ (Tauri) |
+| `pwa` | template-web-pwa | GitHub Pages で公開する静的サイト・PWA |
+| `bot` | template-scheduled-bot | GitHub Actions で定期実行する bot |
 
 - ドリフト検出: `GH Infra Plan` ワークフローが週次で `gh infra plan --ci` を実行し、
   差分があれば issue を起票 (解消で自動クローズ)

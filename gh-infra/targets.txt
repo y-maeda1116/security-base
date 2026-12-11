@@ -26,6 +26,8 @@ y-maeda1116/security-base
 y-maeda1116/sumida-stream-coffee
 y-maeda1116/template-go-cross
 y-maeda1116/template-rust-cross
+y-maeda1116/template-scheduled-bot
+y-maeda1116/template-web-pwa
 y-maeda1116/tenki-fuku-bot
 y-maeda1116/terraform-aws-golden-path
 y-maeda1116/til

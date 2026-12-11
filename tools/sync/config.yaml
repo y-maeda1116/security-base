@@ -72,6 +72,24 @@ targets:
       - .github/workflows/reusable-ts-security.yml
       - configs/.golangci.yml
       - configs/eslint.config.base.mjs
+  - owner: y-maeda1116
+    repo: template-web-pwa
+    branch_prefix: sync/security-base
+    # 静的サイト / PWA (TypeScript) では使わないため配布しない
+    exclude:
+      - .github/workflows/reusable-go-security.yml
+      - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-rust-security.yml
+      - configs/.golangci.yml
+  - owner: y-maeda1116
+    repo: template-scheduled-bot
+    branch_prefix: sync/security-base
+    # 定期実行 bot (Go) では使わないため配布しない
+    exclude:
+      - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-rust-security.yml
+      - configs/eslint.config.base.mjs
 
 pr:
   title_prefix: "chore: sync security-base"
