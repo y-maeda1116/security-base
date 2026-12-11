@@ -22,7 +22,7 @@ security-base/
 │   │   ├── reusable-workflow-lint.yml    # SHA ピン留め・シェルスクリプトの検査
 │   │   ├── scorecard.yml                 # OpenSSF Scorecard 週次スコア化
 │   │   ├── security-audit-scheduled.yml  # 週次セルフ監査
-│   │   ├── gh-infra-plan.yml             # 週次ドリフト検出 (gh infra plan --ci)
+│   │   ├── gh-infra-plan.yml             # 週次ドリフト検出 (gh infra plan --detailed-exitcode)
 │   │   └── sync-templates.yml            # テンプレートリポジトリへの自動同期PR
 │   ├── CODEOWNERS              # コードオーナー定義
 │   └── dependabot.yml          # Dependabot version updates
@@ -357,7 +357,7 @@ gh infra apply gh-infra/y-maeda1116/   # 適用 (ローカル実行のみ)
 | `pwa` | template-web-pwa | GitHub Pages で公開する静的サイト・PWA |
 | `bot` | template-scheduled-bot | GitHub Actions で定期実行する bot |
 
-- ドリフト検出: `GH Infra Plan` ワークフローが週次で `gh infra plan --ci` を実行し、
+- ドリフト検出: `GH Infra Plan` ワークフローが週次で `gh infra plan --detailed-exitcode` を実行し、
   差分があれば issue を起票 (解消で自動クローズ)
 - 認証: repository secret `GH_INFRA_TOKEN` — 読み取り専用 fine-grained PAT
   (Administration: read)

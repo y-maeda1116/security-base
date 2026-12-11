@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   plan:
-    name: Drift check (gh infra plan --ci)
+    name: Drift check (gh infra plan)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,14 +39,15 @@ jobs:
       - name: Install gh-infra extension (pinned)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh extension install babarot/gh-infra --pin v0.13.0
+        run: gh extension install babarot/gh-infra --pin v0.23.0
 
-      # 差分があれば exit 1 (--ci)。ドリフトと実行エラー (トークン期限切れ等) は
-      # 区別せず、どちらも「対応が必要」として同じフローで拾う。
+      # 差分があれば exit 2、実行エラー (トークン期限切れ等) なら exit 1
+      # (--detailed-exitcode。v0.16 で --ci は非推奨になった)。どちらも 0 以外で
+      # ステップが失敗するので、区別せず「対応が必要」として同じフローで拾う。
       - name: Run drift check
         env:
           GH_TOKEN: ${{ secrets.GH_INFRA_TOKEN }}
-        run: gh infra plan gh-infra/y-maeda1116/ --ci
+        run: gh infra plan gh-infra/y-maeda1116/ --detailed-exitcode
 
   notify-on-failure:
     name: Open issue on failure

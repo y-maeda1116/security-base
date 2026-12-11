@@ -20,10 +20,10 @@ gh-infra/
 ## 前提条件
 
 - [GitHub CLI](https://cli.github.com/) インストール済み
-- gh-infra 拡張 v0.13.0:
+- gh-infra 拡張 v0.23.0:
 
 ```bash
-gh extension install babarot/gh-infra --pin v0.13.0
+gh extension install babarot/gh-infra --pin v0.23.0
 ```
 
 Dependabot は gh-infra 拡張を監視できないため、更新は plan ジョブのログや
@@ -72,7 +72,7 @@ classic branch protection ではなく **rulesets** で管理する
 
 ## ドリフト検出
 
-`.github/workflows/gh-infra-plan.yml` が週次で `gh infra plan --ci` を実行し、
+`.github/workflows/gh-infra-plan.yml` が週次で `gh infra plan --detailed-exitcode` を実行し、
 宣言状態と GitHub 実状態のドリフトを issue で検知する。
 認証は読み取り専用 fine-grained PAT (repository secret `GH_INFRA_TOKEN`)。
 
