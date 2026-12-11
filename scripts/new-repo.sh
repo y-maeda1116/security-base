@@ -12,7 +12,7 @@ usage() {
 
 show_help() {
   cat <<'EOF'
-Usage: new-repo.sh <name> --template <ts|py|go> [options]
+Usage: new-repo.sh <name> --template <ts|py|go|rust> [options]
 
 Create a new repository from a security-base template and apply all
 security settings in one go.
@@ -22,7 +22,8 @@ Arguments:
 
 Options:
   --template     Template repository: ts (ts-template-base),
-                 py (python-template-base), go (template-go-cross)
+                 py (python-template-base), go (template-go-cross),
+                 rust (template-rust-cross)
   --description  Repository description
   --private      Create as private repo
                  (gh-infra management is skipped: rulesets are not
@@ -86,13 +87,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$REPO_NAME" ]] || usage
-[[ -n "$TEMPLATE_KIND" ]] || die "--template is required (ts / py / go)"
+[[ -n "$TEMPLATE_KIND" ]] || die "--template is required (ts / py / go / rust)"
 
 case "$TEMPLATE_KIND" in
   ts) TEMPLATE_REPO="ts-template-base" ;;
   py) TEMPLATE_REPO="python-template-base" ;;
   go) TEMPLATE_REPO="template-go-cross" ;;
-  *) die "Invalid --template '$TEMPLATE_KIND' (ts / py / go)" ;;
+  rust) TEMPLATE_REPO="template-rust-cross" ;;
+  *) die "Invalid --template '$TEMPLATE_KIND' (ts / py / go / rust)" ;;
 esac
 
 if [[ ! "$REPO_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then

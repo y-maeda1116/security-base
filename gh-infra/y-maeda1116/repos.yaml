@@ -97,6 +97,8 @@ repositories:
 
   - name: template-go-cross
 
+  - name: template-rust-cross
+
   - name: discord-trans-helper
 
   - name: apple-refurb-discord-notify
