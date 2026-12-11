@@ -60,3 +60,11 @@ jobs:
 
       - name: Run go test
         run: go test ./...
+
+  # ワークフロー自体の検査 (SHA ピン留め・シェルスクリプト)。
+  # gh-infra のスクリプトも対象に含める。
+  workflow-lint:
+    name: Workflow Lint
+    uses: ./.github/workflows/reusable-workflow-lint.yml
+    with:
+      shellcheck-target: "scripts gh-infra"

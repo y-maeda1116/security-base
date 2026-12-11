@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -183,5 +184,54 @@ targets:
 	// PR section has default title_prefix
 	if cfg.PR.TitlePrefix != "" {
 		t.Errorf("PR.TitlePrefix = %q, want empty (not set)", cfg.PR.TitlePrefix)
+	}
+}
+
+func TestConfigValidateDeleteAndExclude(t *testing.T) {
+	base := func() Config {
+		return Config{
+			Source:  Source{Owner: "o", Repo: "r", Branch: "main"},
+			Files:   []FileMapping{{Src: "a.yml", Dst: "a.yml"}, {Src: "b.yml", Dst: "b.yml"}},
+			Targets: []Target{{Owner: "o", Repo: "t", BranchPrefix: "sync/x"}},
+		}
+	}
+
+	tests := []struct {
+		name    string
+		mutate  func(c *Config)
+		wantErr string
+	}{
+		{"valid delete and exclude", func(c *Config) {
+			c.Delete = []string{"configs/old.json"}
+			c.Targets[0].Exclude = []string{"b.yml"}
+		}, ""},
+		{"delete escapes repo", func(c *Config) { c.Delete = []string{"../x"} }, "must stay inside"},
+		{"delete absolute", func(c *Config) { c.Delete = []string{"/etc/passwd"} }, "relative path"},
+		{"delete empty", func(c *Config) { c.Delete = []string{""} }, "path is required"},
+		{"delete conflicts with sync", func(c *Config) { c.Delete = []string{"a.yml"} }, "also a sync destination"},
+		{"exclude unknown dst", func(c *Config) { c.Targets[0].Exclude = []string{"typo.yml"} }, "not a sync destination"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := base()
+			tt.mutate(&cfg)
+			err := cfg.validate()
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// 同梱の config.yaml が検証を通ること (誤記のまま main に入るのを防ぐ)。
+func TestBundledConfigIsValid(t *testing.T) {
+	if _, err := LoadConfig("config.yaml"); err != nil {
+		t.Fatalf("config.yaml: %v", err)
 	}
 }

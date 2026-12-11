@@ -195,3 +195,63 @@ func TestCopyFilesSrcMissing(t *testing.T) {
 		t.Error("CopyFiles() should return error for missing src")
 	}
 }
+
+func TestFilterMappings(t *testing.T) {
+	mappings := []FileMapping{
+		{Src: "a.yml", Dst: "a.yml"},
+		{Src: "b.yml", Dst: "dir/b.yml"},
+		{Src: "c.yml", Dst: "c.yml"},
+	}
+
+	if got := FilterMappings(mappings, nil); len(got) != 3 {
+		t.Errorf("no exclude: got %d mappings, want 3", len(got))
+	}
+
+	got := FilterMappings(mappings, []string{"dir/b.yml"})
+	if len(got) != 2 || got[0].Dst != "a.yml" || got[1].Dst != "c.yml" {
+		t.Errorf("exclude dir/b.yml: got %+v", got)
+	}
+}
+
+func TestRemoveFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "configs"), 0750); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, "configs", "old.json")
+	if err := os.WriteFile(old, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := RemoveFiles(dir, []string{"configs/old.json", "configs/missing.json"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(removed) != 1 || removed[0] != "configs/old.json" {
+		t.Errorf("removed = %v, want [configs/old.json]", removed)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("configs/old.json should be removed")
+	}
+}
+
+func TestRemoveFilesRejectsPathOutsideRepo(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "repo")
+	if err := os.MkdirAll(dir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(parent, "keep.txt")
+	if err := os.WriteFile(outside, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []string{"../keep.txt", "a/../../keep.txt", outside, ""} {
+		if _, err := RemoveFiles(dir, []string{p}); err == nil {
+			t.Errorf("RemoveFiles(%q) should fail", p)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("file outside the repo must not be removed: %v", err)
+	}
+}

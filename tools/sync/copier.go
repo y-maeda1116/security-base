@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -65,4 +66,42 @@ func CopyFiles(srcDir, dstDir string, mappings []FileMapping) ([]string, error) 
 	}
 
 	return copied, nil
+}
+
+// FilterMappings returns the mappings whose destination is not excluded.
+func FilterMappings(mappings []FileMapping, exclude []string) []FileMapping {
+	if len(exclude) == 0 {
+		return mappings
+	}
+	skip := make(map[string]bool, len(exclude))
+	for _, e := range exclude {
+		skip[e] = true
+	}
+	var kept []FileMapping
+	for _, m := range mappings {
+		if !skip[m.Dst] {
+			kept = append(kept, m)
+		}
+	}
+	return kept
+}
+
+// RemoveFiles deletes the given repo-relative paths under dir.
+// Missing files are ignored. Returns the paths that were actually removed.
+func RemoveFiles(dir string, paths []string) ([]string, error) {
+	var removed []string
+	for _, p := range paths {
+		if err := validateRelPath(p); err != nil {
+			return nil, fmt.Errorf("remove %s: %w", p, err)
+		}
+		err := os.Remove(filepath.Join(dir, p))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("remove %s: %w", p, err)
+		}
+		removed = append(removed, p)
+	}
+	return removed, nil
 }

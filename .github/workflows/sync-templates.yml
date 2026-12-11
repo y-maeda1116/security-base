@@ -11,6 +11,7 @@ on:
       - '.github/workflows/reusable-py-security.yml'
       - '.github/workflows/reusable-ts-security.yml'
       - '.github/workflows/reusable-secret-scan.yml'
+      - '.github/workflows/reusable-workflow-lint.yml'
       - 'configs/**'
       - 'scripts/**'
       - '.github/CODEOWNERS'

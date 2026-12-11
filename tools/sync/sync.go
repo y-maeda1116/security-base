@@ -154,9 +154,15 @@ func (s *Syncer) syncTarget(ctx context.Context, target Target, srcDir string) T
 		return result
 	}
 
-	// 5. Copy files
-	if _, err := CopyFiles(srcDir, targetDir, s.config.Files); err != nil {
+	// 5. Copy files (この配布先で除外したものを除く) and remove retired files
+	files := FilterMappings(s.config.Files, target.Exclude)
+	if _, err := CopyFiles(srcDir, targetDir, files); err != nil {
 		result.Error = fmt.Errorf("copy files: %w", err)
+		return result
+	}
+	removed, err := RemoveFiles(targetDir, s.config.Delete)
+	if err != nil {
+		result.Error = fmt.Errorf("remove files: %w", err)
 		return result
 	}
 
@@ -191,7 +197,7 @@ func (s *Syncer) syncTarget(ctx context.Context, target Target, srcDir string) T
 	// 9. Create PR
 	head := fmt.Sprintf("%s:%s", target.Owner, branch)
 	title := fmt.Sprintf("%s %s@%s", s.config.PR.TitlePrefix, s.config.Source.Repo, shortSHA)
-	body := s.buildPRBody(sourceSHA)
+	body := s.buildPRBody(sourceSHA, files, removed)
 
 	prURL, err := s.github.CreatePullRequest(ctx, target.Owner, target.Repo, title, head, "main", body)
 	if err != nil {
@@ -203,17 +209,21 @@ func (s *Syncer) syncTarget(ctx context.Context, target Target, srcDir string) T
 	return result
 }
 
-func (s *Syncer) buildPRBody(sourceSHA string) string {
+func (s *Syncer) buildPRBody(sourceSHA string, files []FileMapping, removed []string) string {
+	fileList := formatFileList(files)
+	if len(removed) > 0 {
+		fileList += "\n\nFiles removed:\n" + formatRemovedList(removed)
+	}
 	if s.config.PR.BodyTemplate != "" {
 		return strings.NewReplacer(
 			"{source_repo}", fmt.Sprintf("%s/%s", s.config.Source.Owner, s.config.Source.Repo),
 			"{source_sha}", sourceSHA,
-			"{changed_files}", formatFileList(s.config.Files),
+			"{changed_files}", fileList,
 		).Replace(s.config.PR.BodyTemplate)
 	}
 	return fmt.Sprintf("## Security Base Sync\nAutomated sync from %s/%s@%s\n\nFiles changed:\n%s",
 		s.config.Source.Owner, s.config.Source.Repo, sourceSHA,
-		formatFileList(s.config.Files),
+		fileList,
 	)
 }
 
@@ -221,6 +231,14 @@ func formatFileList(files []FileMapping) string {
 	var lines []string
 	for _, f := range files {
 		lines = append(lines, fmt.Sprintf("- `%s` -> `%s`", f.Src, f.Dst))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func formatRemovedList(paths []string) string {
+	var lines []string
+	for _, p := range paths {
+		lines = append(lines, fmt.Sprintf("- `%s`", p))
 	}
 	return strings.Join(lines, "\n")
 }

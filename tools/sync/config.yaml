@@ -12,6 +12,8 @@ files:
     dst: .github/workflows/reusable-ts-security.yml
   - src: .github/workflows/reusable-secret-scan.yml
     dst: .github/workflows/reusable-secret-scan.yml
+  - src: .github/workflows/reusable-workflow-lint.yml
+    dst: .github/workflows/reusable-workflow-lint.yml
   # ci.yml は security-base 自身の CI (src/・tests/・tools/sync を前提) のため
   # 配布対象外。テンプレート側は各リポのワークフローから reusable を呼ぶ。
   # dependabot.yml も同様に配布対象外。security-base 自身のものは gomod
@@ -21,8 +23,8 @@ files:
   # 呼び出すため配布対象外。
   - src: configs/.golangci.yml
     dst: configs/.golangci.yml
-  # ESLint 9+ の flat config。旧 configs/.eslintrc.base.json は廃止 (同期は削除を
-  # 伝播しないため、配布先に残った旧ファイルは各リポで削除する)
+  # ESLint 9+ の flat config。旧 configs/.eslintrc.base.json は廃止 (下の delete で
+  # 配布先からも削除する)
   - src: configs/eslint.config.base.mjs
     dst: configs/eslint.config.base.mjs
   - src: scripts/apply-security.sh
@@ -31,6 +33,10 @@ files:
   # verbatim 同期せず各リポジトリで個別に管理する
   - src: .github/CODEOWNERS
     dst: .github/CODEOWNERS
+
+# 同期対象から外した旧ファイル。配布先に残っていれば削除する。
+delete:
+  - configs/.eslintrc.base.json
 
 targets:
   - owner: y-maeda1116
@@ -42,6 +48,10 @@ targets:
   - owner: y-maeda1116
     repo: template-go-cross
     branch_prefix: sync/security-base
+    # Go テンプレートでは使わないため配布しない (配布先で削除済み)
+    exclude:
+      - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-ts-security.yml
 
 pr:
   title_prefix: "chore: sync security-base"

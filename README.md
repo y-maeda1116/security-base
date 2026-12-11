@@ -18,6 +18,7 @@ security-base/
 │   │   ├── reusable-py-security.yml
 │   │   ├── reusable-ts-security.yml
 │   │   ├── reusable-secret-scan.yml
+│   │   ├── reusable-workflow-lint.yml    # SHA ピン留め・シェルスクリプトの検査
 │   │   ├── scorecard.yml                 # OpenSSF Scorecard 週次スコア化
 │   │   ├── security-audit-scheduled.yml  # 週次セルフ監査
 │   │   ├── gh-infra-plan.yml             # 週次ドリフト検出 (gh infra plan --ci)
@@ -177,6 +178,10 @@ jobs:
 
 ### TrivyとGitleaksを両方使う場合
 
+`scan-tool: "both"` を指定すると、1 つのジョブで Trivy と Gitleaks を続けて実行する。
+`trivy` / `gitleaks` / `both` 以外の値はエラーになる (誤記でスキャンされないまま
+成功するのを防ぐため)。
+
 ```yaml
 # .github/workflows/secret-scan.yml
 name: Secret Scan
@@ -186,15 +191,22 @@ on:
     branches: [main]
 
 jobs:
-  trivy-scan:
+  secret-scan:
     uses: ./.github/workflows/reusable-secret-scan.yml
     with:
-      scan-tool: "trivy"
+      scan-tool: "both"
+```
 
-  gitleaks-scan:
-    uses: ./.github/workflows/reusable-secret-scan.yml
-    with:
-      scan-tool: "gitleaks"
+### ワークフロー自体の検査
+
+`uses:` がコミット SHA でピン留めされているか、`scripts/` 配下のシェルスクリプトが
+shellcheck を通るかを検査する。
+
+```yaml
+# .github/workflows/ci.yml などに追加
+jobs:
+  workflow-lint:
+    uses: ./.github/workflows/reusable-workflow-lint.yml
 ```
 
 ### Dependabot 自動マージ
@@ -274,12 +286,17 @@ eslint-plugin-security に存在しないルール名も含んでいたため)�
 ## テンプレートリポジトリへの自動同期
 
 main ブランチにマージされた変更のうち同期対象ファイル
-(reusable workflows / `configs/` / `scripts/` / `SECURITY.md` / `CODEOWNERS` 等) に
+(reusable workflows / `configs/` / `scripts/` / `CODEOWNERS`) に
 該当するものがある場合、`Sync Templates` ワークフローが自動でテンプレートリポジトリ
 (python-template-base / ts-template-base / template-go-cross) へ同期PRを作成します。
 
 - ツール本体: `tools/sync` (Go)
 - 設定: `tools/sync/config.yaml` (同期対象ファイルと配布先ターゲット)
+- 配布先ごとの除外: ターゲットの `exclude` に書いた dst は、その配布先には同期しない
+  (例: Go テンプレートには Python / TypeScript 用の reusable workflow を配らない)
+- 削除の伝播: `delete` に書いたパスは、配布先に残っていれば同期PRで削除する
+  (同期対象から外した旧ファイル用)
+- `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
   (対象3リポのみ、Contents / Pull requests / Workflows の読み書き権限)
 - 差分がない場合はスキップ (同一内容のPRが既に開いていても、新規ブランチの差分が
