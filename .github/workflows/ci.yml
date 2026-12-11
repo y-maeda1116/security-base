@@ -53,8 +53,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.26.x
-          # 1.26.x のようなパッチ範囲指定で、ランナーのツールキャッシュに古い
+          go-version: 1.27.x
+          # 1.27.x のようなパッチ範囲指定で、ランナーのツールキャッシュに古い
           # パッチがあればそれを使ってしまうのを防ぐ (reusable-go-security と同様)。
           check-latest: true
 
@@ -68,3 +68,12 @@ jobs:
     uses: ./.github/workflows/reusable-workflow-lint.yml
     with:
       shellcheck-target: "scripts gh-infra"
+
+  # reusable-go-security の変更 (既定のバージョンなど) を PR の段階で検証する。
+  # これまでは週次の定期監査でしか実行されず、壊れていてもマージ後に気づいていた。
+  go-security:
+    name: Go Security (tools/sync)
+    uses: ./.github/workflows/reusable-go-security.yml
+    with:
+      working-directory: tools/sync
+      golangci-config: configs/.golangci.yml

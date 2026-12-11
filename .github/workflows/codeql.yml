@@ -37,12 +37,12 @@ jobs:
           persist-credentials: false
 
       # ルートに go.mod はなく、Goモジュールは tools/sync 配下のみ。
-      # go.mod が 1.26.1 を要求するため、ランナー既定のGoに依らず明示セットアップする。
+      # ランナー既定のGoに依らず、reusable-go-security と同じ 1.27.x を明示セットアップする。
       - name: Set up Go
         if: matrix.language == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.26.x
+          go-version: 1.27.x
           check-latest: true
           cache-dependency-path: tools/sync/go.sum
 
