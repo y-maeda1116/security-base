@@ -60,7 +60,8 @@ build(deps): <description>   # Dependabot PR用
 - ワークフロー変更時: SHA ピン留めが正しいか確認
 - `pyproject.toml` 変更時: `uv lock` を実行し `uv.lock` を更新
 - `configs/` 変更時: `tools/sync/config.yaml` の同期対象に含まれているか確認
-- 新しい reusable workflow 追加時: `dependabot.yml` と `tools/sync/config.yaml` に追加
+- 新しい reusable workflow 追加時: `tools/sync/config.yaml` と `sync-templates.yml` の `paths` に追加
+- 同期対象からファイルを外すとき: `tools/sync/config.yaml` の `delete` に追加 (配布先から削除される)
 
 ## テスト
 

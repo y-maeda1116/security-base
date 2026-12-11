@@ -247,3 +247,26 @@ func TestSyncAll_ParallelTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildPRBody_ListsPerTargetFilesAndRemovals(t *testing.T) {
+	syncer := NewSyncer(&stubGitOps{}, &stubGitHubOps{}, &Config{
+		Source: Source{Owner: "o", Repo: "src", Branch: "main"},
+		PR:     PRConfig{BodyTemplate: "from {source_repo}@{source_sha}\n{changed_files}"},
+	}, "")
+
+	body := syncer.buildPRBody("abc123",
+		[]FileMapping{{Src: "a.yml", Dst: "a.yml"}},
+		[]string{"configs/old.json"},
+	)
+
+	for _, want := range []string{"from o/src@abc123", "- `a.yml` -> `a.yml`", "Files removed:", "- `configs/old.json`"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body missing %q:\n%s", want, body)
+		}
+	}
+
+	noRemoval := syncer.buildPRBody("abc123", []FileMapping{{Src: "a.yml", Dst: "a.yml"}}, nil)
+	if strings.Contains(noRemoval, "Files removed") {
+		t.Errorf("body should not list removals when there are none:\n%s", noRemoval)
+	}
+}

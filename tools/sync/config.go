@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -22,18 +24,23 @@ type Target struct {
 	Owner        string `yaml:"owner"`
 	Repo         string `yaml:"repo"`
 	BranchPrefix string `yaml:"branch_prefix"`
+	// Exclude は、この配布先には同期しない dst パス (言語が違い不要なファイルなど)。
+	Exclude []string `yaml:"exclude"`
 }
 
 type PRConfig struct {
-	TitlePrefix string `yaml:"title_prefix"`
+	TitlePrefix  string `yaml:"title_prefix"`
 	BodyTemplate string `yaml:"body_template"`
 }
 
 type Config struct {
-	Source  Source        `yaml:"source"`
-	Files   []FileMapping `yaml:"files"`
-	Targets []Target      `yaml:"targets"`
-	PR      PRConfig      `yaml:"pr"`
+	Source Source        `yaml:"source"`
+	Files  []FileMapping `yaml:"files"`
+	// Delete は、配布先から削除するパス (同期対象から外した旧ファイル)。
+	// 配布先に存在しなければ何もしない。
+	Delete  []string `yaml:"delete"`
+	Targets []Target `yaml:"targets"`
+	PR      PRConfig `yaml:"pr"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -68,6 +75,18 @@ func (c *Config) validate() error {
 			return fmt.Errorf("files[%d]: src and dst are required", i)
 		}
 	}
+	dsts := make(map[string]bool, len(c.Files))
+	for _, f := range c.Files {
+		dsts[f.Dst] = true
+	}
+	for i, d := range c.Delete {
+		if err := validateRelPath(d); err != nil {
+			return fmt.Errorf("delete[%d]: %w", i, err)
+		}
+		if dsts[d] {
+			return fmt.Errorf("delete[%d]: %s is also a sync destination", i, d)
+		}
+	}
 	if len(c.Targets) == 0 {
 		return fmt.Errorf("at least one target is required")
 	}
@@ -75,6 +94,27 @@ func (c *Config) validate() error {
 		if t.Owner == "" || t.Repo == "" || t.BranchPrefix == "" {
 			return fmt.Errorf("targets[%d]: owner, repo, and branch_prefix are required", i)
 		}
+		for j, e := range t.Exclude {
+			// 誤記で除外が効かないまま配布されるのを防ぐ
+			if !dsts[e] {
+				return fmt.Errorf("targets[%d].exclude[%d]: %s is not a sync destination", i, j, e)
+			}
+		}
+	}
+	return nil
+}
+
+// validateRelPath は、配布先リポジトリの外を指さない相対パスであることを確かめる。
+func validateRelPath(p string) error {
+	if p == "" {
+		return fmt.Errorf("path is required")
+	}
+	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
+		return fmt.Errorf("%s must be a relative path", p)
+	}
+	clean := filepath.ToSlash(filepath.Clean(p))
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return fmt.Errorf("%s must stay inside the repository", p)
 	}
 	return nil
 }
