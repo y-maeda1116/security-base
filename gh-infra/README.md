@@ -78,6 +78,8 @@ classic branch protection ではなく **rulesets** で管理する
 
 注意: private リポジトリは GitHub Free で rulesets が使えない
 (gh-infra の制約)。管理対象は public リポジトリのみ。
+アーカイブ済みのリポジトリも対象外 (設定を変更できず、脆弱性の非公開報告の
+状態取得が 422 になるため)。`get-repo-list.sh` / `sync-repos.sh` も除外して一覧を作る。
 
 ## 移行元
 
