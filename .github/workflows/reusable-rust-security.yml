@@ -1,0 +1,65 @@
+name: Reusable Rust Security
+
+# cargo-deny で依存クレートを検査する。
+# - advisories: 既知の脆弱性・メンテナンス終了 (RustSec)
+# - sources:    crates.io 以外の取得元 (未知のレジストリ・git) を禁止
+# - licenses / bans: リポジトリに deny.toml があるときに checks で追加する
+#
+# 呼び出し側の例:
+#   jobs:
+#     rust-security:
+#       uses: ./.github/workflows/reusable-rust-security.yml
+#       with:
+#         checks: "advisories sources licenses bans"
+
+on:
+  workflow_call:
+    inputs:
+      checks:
+        description: "cargo-deny で実行する検査 (空白区切り: advisories / sources / licenses / bans)"
+        required: false
+        type: string
+        # licenses と bans は許可リスト (deny.toml) が無いと全クレートが失敗するため、
+        # 既定では設定なしで動く 2 つだけにする。
+        default: "advisories sources"
+      manifest-path:
+        description: "検査する Cargo.toml (リポジトリ相対)"
+        required: false
+        type: string
+        default: "./Cargo.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust-security:
+    name: Rust Security Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # 誤記で検査が抜けたまま成功するのを防ぐ
+      - name: Validate checks
+        env:
+          CHECKS: ${{ inputs.checks }}
+        run: |
+          read -r -a checks <<< "$CHECKS"
+          if [ "${#checks[@]}" -eq 0 ]; then
+            echo "::error::checks が空です"
+            exit 1
+          fi
+          for c in "${checks[@]}"; do
+            case "$c" in
+              advisories|sources|licenses|bans) ;;
+              *) echo "::error::checks に指定できるのは advisories / sources / licenses / bans です: $c"; exit 1 ;;
+            esac
+          done
+
+      - name: Run cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
+        with:
+          command: check ${{ inputs.checks }}
+          manifest-path: ${{ inputs.manifest-path }}

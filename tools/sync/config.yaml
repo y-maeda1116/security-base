@@ -10,6 +10,8 @@ files:
     dst: .github/workflows/reusable-py-security.yml
   - src: .github/workflows/reusable-ts-security.yml
     dst: .github/workflows/reusable-ts-security.yml
+  - src: .github/workflows/reusable-rust-security.yml
+    dst: .github/workflows/reusable-rust-security.yml
   - src: .github/workflows/reusable-secret-scan.yml
     dst: .github/workflows/reusable-secret-scan.yml
   - src: .github/workflows/reusable-workflow-lint.yml
@@ -42,9 +44,15 @@ targets:
   - owner: y-maeda1116
     repo: python-template-base
     branch_prefix: sync/security-base
+    # Rust は使わないため配布しない
+    exclude:
+      - .github/workflows/reusable-rust-security.yml
   - owner: y-maeda1116
     repo: ts-template-base
     branch_prefix: sync/security-base
+    # Rust は使わないため配布しない
+    exclude:
+      - .github/workflows/reusable-rust-security.yml
   - owner: y-maeda1116
     repo: template-go-cross
     branch_prefix: sync/security-base
@@ -52,6 +60,18 @@ targets:
     exclude:
       - .github/workflows/reusable-py-security.yml
       - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-rust-security.yml
+  - owner: y-maeda1116
+    repo: template-rust-cross
+    branch_prefix: sync/security-base
+    # Rust テンプレートでは使わないため配布しない
+    # (画面は TypeScript だが、ESLint は導入していないため ts 用も配らない)
+    exclude:
+      - .github/workflows/reusable-go-security.yml
+      - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-ts-security.yml
+      - configs/.golangci.yml
+      - configs/eslint.config.base.mjs
 
 pr:
   title_prefix: "chore: sync security-base"

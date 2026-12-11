@@ -17,6 +17,7 @@ security-base/
 │   │   ├── reusable-go-security.yml
 │   │   ├── reusable-py-security.yml
 │   │   ├── reusable-ts-security.yml
+│   │   ├── reusable-rust-security.yml
 │   │   ├── reusable-secret-scan.yml
 │   │   ├── reusable-workflow-lint.yml    # SHA ピン留め・シェルスクリプトの検査
 │   │   ├── scorecard.yml                 # OpenSSF Scorecard 週次スコア化
@@ -97,7 +98,7 @@ uv run mypy src
 ## 他リポジトリからの呼び出し方 (Reusable Workflows)
 
 reusable workflow は各リポジトリに配布したローカルコピー (`./.github/workflows/reusable-*.yml`) を参照する。
-テンプレートリポジトリ (python-template-base / ts-template-base / template-go-cross) には tools/sync が自動配布する。
+テンプレートリポジトリ (python-template-base / ts-template-base / template-go-cross / template-rust-cross) には tools/sync が自動配布する。
 `y-maeda1116/security-base/...@main` のようなブランチ直接参照はピン留めされず、Scorecard の
 Pinned-Dependencies チェックで減点されるため使わない。
 
@@ -134,6 +135,28 @@ jobs:
     with:
       python-version: "3.13"
 ```
+
+### Rustプロジェクトのセキュリティチェック
+
+```yaml
+# .github/workflows/security.yml
+name: Security
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  rust-security:
+    uses: ./.github/workflows/reusable-rust-security.yml
+    with:
+      # 既定は "advisories sources" (設定なしで動く)。
+      # licenses / bans はリポの deny.toml に許可リストを書いてから足す
+      checks: "advisories sources licenses bans"
+```
+
+cargo-deny で、既知の脆弱性 (RustSec)・crates.io 以外の取得元・ライセンスを検査します。
+clippy と rustfmt は、システムライブラリの有無がリポジトリごとに違うため各リポの CI で実行します。
 
 ### TypeScriptプロジェクトのセキュリティチェック
 
@@ -287,7 +310,7 @@ eslint-plugin-security に存在しないルール名も含んでいたため)�
 main ブランチにマージされた変更のうち同期対象ファイル
 (reusable workflows / `configs/` / `scripts/` / `CODEOWNERS`) に
 該当するものがある場合、`Sync Templates` ワークフローが自動でテンプレートリポジトリ
-(python-template-base / ts-template-base / template-go-cross) へ同期PRを作成します。
+(python-template-base / ts-template-base / template-go-cross / template-rust-cross) へ同期PRを作成します。
 
 - ツール本体: `tools/sync` (Go)
 - 設定: `tools/sync/config.yaml` (同期対象ファイルと配布先ターゲット)
@@ -297,7 +320,7 @@ main ブランチにマージされた変更のうち同期対象ファイル
   (同期対象から外した旧ファイル用)
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
-  (対象3リポのみ、Contents / Pull requests / Workflows の読み書き権限)
+  (対象4リポのみ、Contents / Pull requests / Workflows の読み書き権限)
 - 差分がない場合はスキップ (同一内容のPRが既に開いていても、新規ブランチの差分が
   空にならない限りPRが新規作成される点に注意)
 - `dependabot.yml` は同期対象外。security-base 自身のものは gomod
