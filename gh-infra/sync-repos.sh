@@ -6,7 +6,7 @@ TARGETS_TXT="gh-infra/targets.txt"
 OWNER="y-maeda1116"
 
 echo "=== Fetching repositories from GitHub ==="
-gh_repos=$(gh repo list "$OWNER" --visibility public -L 100 --json name --jq '.[].name' | sort)
+gh_repos=$(gh repo list "$OWNER" --visibility public --no-archived -L 100 --json name --jq '.[].name' | sort)
 
 echo "=== Parsing ${REPOS_YAML} ==="
 yaml_repos=$(grep -E '^\s+- name:' "$REPOS_YAML" | sed 's/.*name: *//' | sort)

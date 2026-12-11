@@ -75,8 +75,6 @@ defaults:
       fork_pr_approval: first_time_contributors
 
 repositories:
-  - name: my-github-config
-
   - name: Weekly-Task-Board
     spec:
       description: 見積もり時間に基づいて週の過負荷を自動警告する、GitHub Pages対応のウィークリータスクボード。ローカルストレージで動作。
