@@ -1,6 +1,6 @@
 name: Sync Templates
 
-# main マージ後に同期対象ファイルへ変更があれば、テンプレート4リポへ自動PR。
+# main マージ後に同期対象ファイルへ変更があれば、テンプレート6リポへ自動PR。
 # tools/sync 自体の変更時 (config.yaml の同期対象・配布先変更を含む) も発火。
 
 on:
@@ -63,7 +63,7 @@ jobs:
 
       # gh を git の credential helper にする。clone と push の認証をカバーし、
       # トークンがリモートURLやログに露出しない。SYNC_TOKEN は fine-grained PAT
-      # (対象4リポのみ、Contents / Pull requests / Workflows の RW 権限)。
+      # (対象6リポのみ、Contents / Pull requests / Workflows の RW 権限)。
       - name: Set up git credential helper
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}

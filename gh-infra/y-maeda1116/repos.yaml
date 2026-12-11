@@ -99,6 +99,10 @@ repositories:
 
   - name: template-rust-cross
 
+  - name: template-web-pwa
+
+  - name: template-scheduled-bot
+
   - name: discord-trans-helper
 
   - name: apple-refurb-discord-notify
