@@ -114,9 +114,8 @@ on:
 jobs:
   go-security:
     uses: ./.github/workflows/reusable-go-security.yml
-    with:
-      go-version: "1.26"
-      golangci-lint-version: "v2.11.4"
+    # 既定値は Go 1.27.x / golangci-lint v2.16.0 / govulncheck v1.11.0。
+    # 必要なときだけ with: で上書きする (例: go-version: "1.28")
 ```
 
 ### Pythonプロジェクトのセキュリティチェック
