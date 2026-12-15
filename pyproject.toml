@@ -13,6 +13,8 @@ dev = [
     "mypy>=1.14",
     "bandit[toml]>=1.9",
     "pip-audit>=2.9",
+    "hypothesis>=6.173.3",
+    "pyyaml>=6.0.3",
 ]
 
 [build-system]
