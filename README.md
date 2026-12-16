@@ -98,7 +98,7 @@ uv run mypy src
 ## 他リポジトリからの呼び出し方 (Reusable Workflows)
 
 reusable workflow は各リポジトリに配布したローカルコピー (`./.github/workflows/reusable-*.yml`) を参照する。
-テンプレートリポジトリ (python-template-base / ts-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) には tools/sync が自動配布する。
+テンプレートリポジトリ (python-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) には tools/sync が自動配布する。
 `y-maeda1116/security-base/...@main` のようなブランチ直接参照はピン留めされず、Scorecard の
 Pinned-Dependencies チェックで減点されるため使わない。
 
@@ -310,7 +310,7 @@ eslint-plugin-security に存在しないルール名も含んでいたため)�
 main ブランチにマージされた変更のうち同期対象ファイル
 (reusable workflows / `configs/` / `scripts/` / `CODEOWNERS`) に
 該当するものがある場合、`Sync Templates` ワークフローが自動でテンプレートリポジトリ
-(python-template-base / ts-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) へ同期PRを作成します。
+(python-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) へ同期PRを作成します。
 
 - ツール本体: `tools/sync` (Go)
 - 設定: `tools/sync/config.yaml` (同期対象ファイルと配布先ターゲット)
@@ -338,7 +338,7 @@ actions 設定) を `gh-infra/y-maeda1116/` の YAML で宣言的に管理しま
 
 ```bash
 # 新規リポジトリを管理対象に追加 (ワンショット: テンプレートから作成 + 登録 + セキュリティ設定適用)
-./scripts/new-repo.sh my-new-repo --template ts --description "説明"
+./scripts/new-repo.sh my-new-repo --template pwa --description "説明"
 
 # 既存リポジトリを管理対象に追加
 ./gh-infra/sync-repos.sh
@@ -350,7 +350,6 @@ gh infra apply gh-infra/y-maeda1116/   # 適用 (ローカル実行のみ)
 
 | 値 | リポジトリ | 用途 |
 |---|---|---|
-| `ts` | ts-template-base | TypeScript のライブラリ・CLI |
 | `py` | python-template-base | Python のライブラリ・CLI |
 | `go` | template-go-cross | Go の CLI + デスクトップ (Wails) |
 | `rust` | template-rust-cross | Rust の CLI + デスクトップ (Tauri) |
