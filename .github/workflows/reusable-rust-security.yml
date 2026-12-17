@@ -8,7 +8,7 @@ name: Reusable Rust Security
 # 呼び出し側の例:
 #   jobs:
 #     rust-security:
-#       uses: ./.github/workflows/reusable-rust-security.yml
+#       uses: y-maeda1116/security-base/.github/workflows/reusable-rust-security.yml@<タグのコミット SHA> # v1.0.0
 #       with:
 #         checks: "advisories sources licenses bans"
 
