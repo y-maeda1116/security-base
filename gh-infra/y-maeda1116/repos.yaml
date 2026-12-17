@@ -101,10 +101,6 @@ repositories:
 
   - name: discord-trans-helper
 
-  - name: apple-refurb-discord-notify
-    spec:
-      description: Appleの整備済製品のチェッカーになります。
-
   - name: til
     spec:
       description: Today I Learned

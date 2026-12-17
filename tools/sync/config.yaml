@@ -44,26 +44,43 @@ targets:
   - owner: y-maeda1116
     repo: python-template-base
     branch_prefix: sync/security-base
-    # Rust は使わないため配布しない
-    exclude:
-      - .github/workflows/reusable-rust-security.yml
-  - owner: y-maeda1116
-    repo: template-go-cross
-    branch_prefix: sync/security-base
-    # Go テンプレートでは使わないため配布しない (配布先で削除済み)
-    exclude:
-      - .github/workflows/reusable-py-security.yml
-      - .github/workflows/reusable-ts-security.yml
-      - .github/workflows/reusable-rust-security.yml
-  - owner: y-maeda1116
-    repo: template-rust-cross
-    branch_prefix: sync/security-base
-    # Rust テンプレートでは使わないため配布しない
-    # (画面は TypeScript だが、ESLint は導入していないため ts 用も配らない)
+    # 共通ワークフローはコピーを持たず、security-base を v1.0.0 などのタグの SHA で
+    # 固定して直接呼ぶ (版の更新は Dependabot の PR で届く)。そのため reusable-*.yml は
+    # すべて配布しない。
     exclude:
       - .github/workflows/reusable-go-security.yml
       - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-rust-security.yml
       - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-secret-scan.yml
+      - .github/workflows/reusable-workflow-lint.yml
+  - owner: y-maeda1116
+    repo: template-go-cross
+    branch_prefix: sync/security-base
+    # 共通ワークフローはコピーを持たず、security-base を v1.0.0 などのタグの SHA で
+    # 固定して直接呼ぶ (版の更新は Dependabot の PR で届く)。そのため reusable-*.yml は
+    # すべて配布しない。
+    exclude:
+      - .github/workflows/reusable-go-security.yml
+      - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-rust-security.yml
+      - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-secret-scan.yml
+      - .github/workflows/reusable-workflow-lint.yml
+  - owner: y-maeda1116
+    repo: template-rust-cross
+    branch_prefix: sync/security-base
+    # 共通ワークフローはコピーを持たず、security-base を v1.0.0 などのタグの SHA で
+    # 固定して直接呼ぶ (版の更新は Dependabot の PR で届く)。そのため reusable-*.yml は
+    # すべて配布しない。Go・ESLint の設定は使わないため配布しない
+    # (画面は TypeScript だが、ESLint は導入していない)
+    exclude:
+      - .github/workflows/reusable-go-security.yml
+      - .github/workflows/reusable-py-security.yml
+      - .github/workflows/reusable-rust-security.yml
+      - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-secret-scan.yml
+      - .github/workflows/reusable-workflow-lint.yml
       - configs/.golangci.yml
       - configs/eslint.config.base.mjs
   - owner: y-maeda1116
@@ -83,11 +100,17 @@ targets:
   - owner: y-maeda1116
     repo: template-scheduled-bot
     branch_prefix: sync/security-base
-    # 定期実行 bot (Go) では使わないため配布しない
+    # 共通ワークフローはコピーを持たず、security-base を v1.0.0 などのタグの SHA で
+    # 固定して直接呼ぶ (版の更新は Dependabot の PR で届く)。そのため reusable-*.yml は
+    # すべて配布しない。ESLint の設定は定期実行 bot (Go) では
+    # 使わないため配布しない
     exclude:
+      - .github/workflows/reusable-go-security.yml
       - .github/workflows/reusable-py-security.yml
-      - .github/workflows/reusable-ts-security.yml
       - .github/workflows/reusable-rust-security.yml
+      - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-secret-scan.yml
+      - .github/workflows/reusable-workflow-lint.yml
       - configs/eslint.config.base.mjs
 
 pr:

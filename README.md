@@ -97,8 +97,10 @@ uv run mypy src
 
 ## 他リポジトリからの呼び出し方 (Reusable Workflows)
 
-reusable workflow は各リポジトリに配布したローカルコピー (`./.github/workflows/reusable-*.yml`) を参照する。
-テンプレートリポジトリ (python-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) には tools/sync が自動配布する。
+reusable workflow は各リポジトリにコピーを置かず、security-base のものをリリースのタグ (v1.0.0 など) の
+コミット SHA で固定して直接呼ぶ。行末に `# v1.0.0` のようにタグ名を書いておくと、新しい版が出たときに
+Dependabot (github-actions) が SHA とコメントを書き換える PR を出す。タグの SHA は
+`git rev-parse v1.0.0^{commit}` などで確かめる。テンプレートリポジトリにも reusable-*.yml は配布しない。
 `y-maeda1116/security-base/...@main` のようなブランチ直接参照はピン留めされず、Scorecard の
 Pinned-Dependencies チェックで減点されるため使わない。
 
@@ -114,7 +116,7 @@ on:
 
 jobs:
   go-security:
-    uses: ./.github/workflows/reusable-go-security.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-go-security.yml@<タグのコミット SHA> # v1.0.0
     # 既定値は Go 1.27.x / golangci-lint v2.16.0 / govulncheck v1.11.0。
     # 必要なときだけ with: で上書きする (例: go-version: "1.28")
 ```
@@ -131,7 +133,7 @@ on:
 
 jobs:
   py-security:
-    uses: ./.github/workflows/reusable-py-security.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-py-security.yml@<タグのコミット SHA> # v1.0.0
     with:
       python-version: "3.13"
 ```
@@ -148,7 +150,7 @@ on:
 
 jobs:
   rust-security:
-    uses: ./.github/workflows/reusable-rust-security.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-rust-security.yml@<タグのコミット SHA> # v1.0.0
     with:
       # 既定は "advisories sources" (設定なしで動く)。
       # licenses / bans はリポの deny.toml に許可リストを書いてから足す
@@ -170,7 +172,7 @@ on:
 
 jobs:
   ts-security:
-    uses: ./.github/workflows/reusable-ts-security.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-ts-security.yml@<タグのコミット SHA> # v1.0.0
     with:
       node-version: "24"
       package-manager: "npm"
@@ -193,7 +195,7 @@ on:
 
 jobs:
   secret-scan:
-    uses: ./.github/workflows/reusable-secret-scan.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-secret-scan.yml@<タグのコミット SHA> # v1.0.0
     with:
       scan-tool: "trivy"
 ```
@@ -214,7 +216,7 @@ on:
 
 jobs:
   secret-scan:
-    uses: ./.github/workflows/reusable-secret-scan.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-secret-scan.yml@<タグのコミット SHA> # v1.0.0
     with:
       scan-tool: "both"
 ```
@@ -228,7 +230,7 @@ shellcheck を通るかを検査する。
 # .github/workflows/ci.yml などに追加
 jobs:
   workflow-lint:
-    uses: ./.github/workflows/reusable-workflow-lint.yml
+    uses: y-maeda1116/security-base/.github/workflows/reusable-workflow-lint.yml@<タグのコミット SHA> # v1.0.0
 ```
 
 ### Dependabot 自動マージ
@@ -248,7 +250,7 @@ jobs:
   automerge:
     # 人の PR では起動させない
     if: github.actor == 'dependabot[bot]'
-    uses: y-maeda1116/security-base/.github/workflows/reusable-dependabot-automerge.yml@<commit SHA>
+    uses: y-maeda1116/security-base/.github/workflows/reusable-dependabot-automerge.yml@<タグのコミット SHA> # v1.0.0
     permissions:
       contents: write
       pull-requests: write
@@ -308,14 +310,14 @@ eslint-plugin-security に存在しないルール名も含んでいたため)�
 ## テンプレートリポジトリへの自動同期
 
 main ブランチにマージされた変更のうち同期対象ファイル
-(reusable workflows / `configs/` / `scripts/` / `CODEOWNERS`) に
+(`configs/` / `scripts/` / `CODEOWNERS`。reusable workflows は全テンプレートで `exclude` 済みで配布しない) に
 該当するものがある場合、`Sync Templates` ワークフローが自動でテンプレートリポジトリ
 (python-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) へ同期PRを作成します。
 
 - ツール本体: `tools/sync` (Go)
 - 設定: `tools/sync/config.yaml` (同期対象ファイルと配布先ターゲット)
 - 配布先ごとの除外: ターゲットの `exclude` に書いた dst は、その配布先には同期しない
-  (例: Go テンプレートには Python / TypeScript 用の reusable workflow を配らない)
+  (例: Rust テンプレートには `configs/.golangci.yml` を配らない)
 - 削除の伝播: `delete` に書いたパスは、配布先に残っていれば同期PRで削除する
   (同期対象から外した旧ファイル用)
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
