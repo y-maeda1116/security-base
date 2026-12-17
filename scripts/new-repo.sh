@@ -12,7 +12,7 @@ usage() {
 
 show_help() {
   cat <<'EOF'
-Usage: new-repo.sh <name> --template <ts|py|go|rust|pwa|bot> [options]
+Usage: new-repo.sh <name> --template <py|go|rust|pwa|bot> [options]
 
 Create a new repository from a security-base template and apply all
 security settings in one go.
@@ -21,8 +21,8 @@ Arguments:
   name           Repository name (e.g. my-new-project)
 
 Options:
-  --template     Template repository: ts (ts-template-base),
-                 py (python-template-base), go (template-go-cross),
+  --template     Template repository: py (python-template-base),
+                 go (template-go-cross),
                  rust (template-rust-cross), pwa (template-web-pwa),
                  bot (template-scheduled-bot)
   --description  Repository description
@@ -33,7 +33,7 @@ Options:
   -h, --help     Show this help
 
 Example:
-  ./scripts/new-repo.sh my-new-project --template ts --description "説明"
+  ./scripts/new-repo.sh my-new-project --template pwa --description "説明"
 EOF
 }
 
@@ -88,16 +88,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$REPO_NAME" ]] || usage
-[[ -n "$TEMPLATE_KIND" ]] || die "--template is required (ts / py / go / rust / pwa / bot)"
+[[ -n "$TEMPLATE_KIND" ]] || die "--template is required (py / go / rust / pwa / bot)"
 
 case "$TEMPLATE_KIND" in
-  ts) TEMPLATE_REPO="ts-template-base" ;;
   py) TEMPLATE_REPO="python-template-base" ;;
   go) TEMPLATE_REPO="template-go-cross" ;;
   rust) TEMPLATE_REPO="template-rust-cross" ;;
   pwa) TEMPLATE_REPO="template-web-pwa" ;;
   bot) TEMPLATE_REPO="template-scheduled-bot" ;;
-  *) die "Invalid --template '$TEMPLATE_KIND' (ts / py / go / rust / pwa / bot)" ;;
+  *) die "Invalid --template '$TEMPLATE_KIND' (py / go / rust / pwa / bot)" ;;
 esac
 
 if [[ ! "$REPO_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then

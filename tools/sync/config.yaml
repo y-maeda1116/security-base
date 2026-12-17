@@ -48,12 +48,6 @@ targets:
     exclude:
       - .github/workflows/reusable-rust-security.yml
   - owner: y-maeda1116
-    repo: ts-template-base
-    branch_prefix: sync/security-base
-    # Rust は使わないため配布しない
-    exclude:
-      - .github/workflows/reusable-rust-security.yml
-  - owner: y-maeda1116
     repo: template-go-cross
     branch_prefix: sync/security-base
     # Go テンプレートでは使わないため配布しない (配布先で削除済み)
@@ -75,11 +69,16 @@ targets:
   - owner: y-maeda1116
     repo: template-web-pwa
     branch_prefix: sync/security-base
-    # 静的サイト / PWA (TypeScript) では使わないため配布しない
+    # 共通ワークフローはコピーを持たず、security-base を v1.0.0 などのタグの SHA で
+    # 固定して直接呼ぶ (版の更新は Dependabot の PR で届く)。そのため reusable-*.yml は
+    # すべて配布しない。golangci の設定は Go を使わないため配布しない
     exclude:
       - .github/workflows/reusable-go-security.yml
       - .github/workflows/reusable-py-security.yml
       - .github/workflows/reusable-rust-security.yml
+      - .github/workflows/reusable-ts-security.yml
+      - .github/workflows/reusable-secret-scan.yml
+      - .github/workflows/reusable-workflow-lint.yml
       - configs/.golangci.yml
   - owner: y-maeda1116
     repo: template-scheduled-bot

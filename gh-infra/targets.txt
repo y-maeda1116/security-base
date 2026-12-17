@@ -32,5 +32,4 @@ y-maeda1116/terraform-aws-golden-path
 y-maeda1116/til
 y-maeda1116/toil-buster-cli
 y-maeda1116/tokyo-hidden-transfers
-y-maeda1116/ts-template-base
 y-maeda1116/y-maeda1116
