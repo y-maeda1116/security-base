@@ -7,7 +7,6 @@ y-maeda1116/daily-growth-extractor
 y-maeda1116/databricks-test
 y-maeda1116/discord-trans-helper
 y-maeda1116/divination-journal
-y-maeda1116/floral-fire-5c9c
 y-maeda1116/games
 y-maeda1116/go-shichi-go
 y-maeda1116/habit-tracker-pwa
