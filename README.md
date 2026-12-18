@@ -322,7 +322,10 @@ main ブランチにマージされた変更のうち同期対象ファイル
   (同期対象から外した旧ファイル用)
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
-  (対象6リポのみ、Contents / Pull requests / Workflows の読み書き権限)
+  (同期先のテンプレート 5 リポのみ、Contents / Pull requests / Workflows の読み書き権限)
+- PAT の「Regenerate token」を押すと古い値はその場で無効になる。押したら同じ流れで
+  `SYNC_TOKEN` を貼り替え、Sync Templates を手動実行して成功を確かめる
+  (貼り替え忘れると次の同期で `401 Bad credentials` になる)。設定を変えるだけなら Edit を使う
 - 差分がない場合はスキップ (同一内容のPRが既に開いていても、新規ブランチの差分が
   空にならない限りPRが新規作成される点に注意)
 - `dependabot.yml` は同期対象外。security-base 自身のものは gomod
