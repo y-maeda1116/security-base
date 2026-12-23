@@ -81,11 +81,38 @@ jobs:
         if: steps.decide.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          # 自身 (呼び出し側ワークフロー) のチェックは待機対象から除外する
-          SELF_WORKFLOW: ${{ github.workflow }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # 自身 (この実行) のチェックは待機対象から除外する
+          RUN_ID: ${{ github.run_id }}
           TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         run: |
+          # gh pr checks は actions: read が要り、非公開リポジトリでは読めない。呼び出し側の権限を
+          # 増やさずに済むよう、checks: read / statuses: read だけで読める REST API を使う。
+          # 自身と同じ名前のチェックは、再実行などで別の実行の分が残っていても数えない
+          fetch_checks() {
+            local runs statuses
+            runs=$(gh api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" --jq '.check_runs[]') || return 1
+            statuses=$(gh api --paginate "repos/$REPO/commits/$HEAD_SHA/status?per_page=100" --jq '.statuses[]') || return 1
+            jq -n --arg run "/actions/runs/$RUN_ID/" \
+              --slurpfile runs <(printf '%s\n' "$runs") \
+              --slurpfile statuses <(printf '%s\n' "$statuses") '
+              def mine: (.details_url // "") | contains($run);
+              ([$runs[] | select(mine) | .name] | unique) as $self
+              | [ $runs[]
+                  | select(.name as $n | $self | index([$n]) | not)
+                  | {name, bucket: (
+                      if .status != "completed" then "pending"
+                      elif .conclusion == "success" then "pass"
+                      elif .conclusion == "skipped" or .conclusion == "neutral" then "skipping"
+                      else "fail" end)} ]
+              + [ $statuses[]
+                  | {name: .context, bucket: (
+                      if .state == "success" then "pass"
+                      elif .state == "pending" then "pending"
+                      else "fail" end)} ]'
+          }
+
           # チェックが登録されるまで少し待つ
           sleep 30
           deadline=$(( $(date +%s) + TIMEOUT_MINUTES * 60 ))
@@ -94,9 +121,9 @@ jobs:
           stable=0
           prev=""
           while :; do
-            if ! checks=$(gh pr checks "$PR_URL" --json name,bucket,workflow 2>"$RUNNER_TEMP/err.txt"); then
+            if ! others=$(fetch_checks 2>"$RUNNER_TEMP/err.txt"); then
               # 認証・通信エラー等を「チェック無し」と誤認しないよう、期限内は再取得する
-              echo "::warning::gh pr checks failed: $(cat "$RUNNER_TEMP/err.txt")"
+              echo "::warning::チェックの取得に失敗しました: $(cat "$RUNNER_TEMP/err.txt")"
               if [ "$(date +%s)" -ge "$deadline" ]; then
                 echo "::error::チェック状態を取得できないままタイムアウトしました"
                 exit 1
@@ -104,14 +131,13 @@ jobs:
               sleep 30
               continue
             fi
-            others=$(jq --arg self "$SELF_WORKFLOW" '[.[] | select(.workflow != $self)]' <<<"$checks")
             total=$(jq 'length' <<<"$others")
-            failed=$(jq '[.[] | select(.bucket == "fail" or .bucket == "cancel")] | length' <<<"$others")
+            failed=$(jq '[.[] | select(.bucket == "fail")] | length' <<<"$others")
             pending=$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$others")
             passed=$(jq '[.[] | select(.bucket == "pass")] | length' <<<"$others")
             echo "checks: total=$total passed=$passed failed=$failed pending=$pending"
             if [ "$failed" -gt 0 ]; then
-              jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "::error::failed check: \(.name)"' <<<"$others"
+              jq -r '.[] | select(.bucket == "fail") | "::error::failed check: \(.name)"' <<<"$others"
               exit 1
             fi
             if [ "$pending" -eq 0 ]; then

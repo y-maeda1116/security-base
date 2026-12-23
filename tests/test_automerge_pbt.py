@@ -43,14 +43,23 @@ def _step_script(name: str) -> str:
 PRELUDE = r"""
 gh() {
   echo "$*" >> "$STUB_DIR/gh_calls"
-  if [ "$1 $2" = "pr checks" ]; then
+  # 1 回の確認で check-runs と status を順に読む。待ち行列の 1 行は「check-runs<TAB>statuses」
+  if [ "$1" = "api" ] && [[ "$*" == *"/status?"* ]]; then
+    local cur=""
+    read -r cur < "$STUB_DIR/current"
+    if [ "$cur" = "ERR" ]; then echo "boom" >&2; return 1; fi
+    echo "$cur"
+    return 0
+  fi
+  if [ "$1" = "api" ] && [[ "$*" == *"/check-runs?"* ]]; then
     local n=0 line=""
     [ -f "$STUB_DIR/idx" ] && read -r n < "$STUB_DIR/idx"
     mapfile -t -s "$n" -n 1 lines < "$STUB_DIR/queue"
     line="${lines[0]:-}"
     echo $((n + 1)) > "$STUB_DIR/idx"
     if [ -z "$line" ] || [ "$line" = "ERR" ]; then echo "boom" >&2; return 1; fi
-    echo "$line"
+    echo "${line#*$'\t'}" > "$STUB_DIR/current"
+    echo "${line%%$'\t'*}"
     return 0
   fi
   return 0
@@ -172,7 +181,18 @@ def test_invalid_max_update_type_stops(max_type: str) -> None:
 WAIT = _step_script("Wait for other checks")
 BUCKETS = ["pass", "fail", "cancel", "pending", "skipping"]
 NAMES = ["ci", "lint", "mac", "win"]
-WORKFLOWS = ["CI", "Lint", SELF]
+STATUS = "Status"  # check-run ではなくコミットステータスで届くもの
+WORKFLOWS = ["CI", "Lint", STATUS, SELF]
+RUN_ID = "777"
+SELF_NAME = "automerge / Dependabot Auto-merge"
+CHECK_RUN = {
+    "pass": ("completed", "success"),
+    "fail": ("completed", "failure"),
+    "cancel": ("completed", "cancelled"),
+    "pending": ("in_progress", None),
+    "skipping": ("completed", "skipped"),
+}
+COMMIT_STATUS = {"pass": "success", "fail": "failure", "cancel": "error", "pending": "pending"}
 
 Check = dict[str, str]
 Poll = list[Check] | None  # None は gh の取得失敗
@@ -206,12 +226,39 @@ def _clean(o: list[Check]) -> bool:
     return not any(b in ("fail", "cancel", "pending") for b in bs) and "pass" in bs
 
 
+def _check_run(name: str, bucket: str, run_id: str) -> dict[str, str | None]:
+    status, conclusion = CHECK_RUN[bucket]
+    url = f"https://github.com/o/r/actions/runs/{run_id}/job/1"
+    return {"name": name, "status": status, "conclusion": conclusion, "details_url": url}
+
+
+def _to_line(index: int, poll: Poll) -> str:
+    """GitHub の REST API が返す形に直す。
+
+    実行中の自分のチェックは必ず入る。SELF のチェックは、同じ名前で残った前の実行の分として入れる。
+    """
+    if poll is None:
+        # check-runs の取得失敗と、status の取得失敗を交互に試す
+        return "ERR" if index % 2 == 0 else json.dumps(_check_run(SELF_NAME, "pending", RUN_ID)) + "\tERR"
+    runs = [_check_run(SELF_NAME, "pending", RUN_ID)]
+    statuses = []
+    for c in poll:
+        if c["workflow"] == SELF:
+            runs.append(_check_run(SELF_NAME, c["bucket"], "111"))
+        elif c["workflow"] == STATUS and c["bucket"] in COMMIT_STATUS:
+            statuses.append({"context": c["name"], "state": COMMIT_STATUS[c["bucket"]]})
+        else:
+            runs.append(_check_run(c["name"], c["bucket"], "222"))
+    return " ".join(map(json.dumps, runs)) + "\t" + " ".join(map(json.dumps, statuses))
+
+
 def _run_wait(polls: list[Poll]) -> tuple[str, Result]:
-    queue = ["ERR" if p is None else json.dumps(p) for p in polls]
+    queue = [_to_line(i, p) for i, p in enumerate(polls)]
     env = {
         "GH_TOKEN": "x",
-        "PR_URL": "https://example.invalid/pr/1",
-        "SELF_WORKFLOW": SELF,
+        "REPO": "o/r",
+        "HEAD_SHA": "a" * 40,
+        "RUN_ID": RUN_ID,
         # 取得を使い切ったあとの待ち（取得失敗の連続）が長くならないよう、期限は短めにする
         "TIMEOUT_MINUTES": str(len(polls) // 2 + 2),
     }
@@ -322,6 +369,15 @@ def test_known_boundaries() -> None:
     for polls, expected in cases:
         outcome, r = _run_wait(polls)
         assert outcome == expected, polls
+
+
+def test_reads_checks_without_actions_permission() -> None:
+    """gh pr checks は actions: read が要り、非公開リポジトリで失敗するため使わない。"""
+    ci = {"name": "ci", "bucket": "pass", "workflow": "CI"}
+    outcome, r = _run_wait([[ci], [ci]])
+    assert outcome == "merge"
+    assert r.gh_calls
+    assert all(call.startswith(f"api --paginate repos/o/r/commits/{'a' * 40}/") for call in r.gh_calls)
 
 
 # ---------------------------------------------------------------- 3. マージ
