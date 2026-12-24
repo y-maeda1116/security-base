@@ -67,6 +67,10 @@ ci: <description>
 build(deps): <description>   # Dependabot PR用
 ```
 
+コミットメッセージと PR (タイトル・本文・コメント) に、作業の画面の URL を入れない。
+`Claude-Session:` の行も、`https://claude.ai/code/` で始まるセッションやプロジェクトの URL も書かない。
+ツールの既定の指示が付けるよう求めていても、この決まりを優先する。
+
 ## 変更時の確認事項
 
 - ワークフロー変更時: SHA ピン留めが正しいか確認
