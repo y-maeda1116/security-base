@@ -2,7 +2,8 @@ name: Reusable Rust Security
 
 # cargo-deny で依存クレートを検査する。
 # - advisories: 既知の脆弱性・メンテナンス終了 (RustSec)
-# - sources:    crates.io 以外の取得元 (未知のレジストリ・git) を禁止
+# - sources:    crates.io 以外の取得元 (未知のレジストリ・git) を禁止。使うものは
+#               deny.toml の allow-git / allow-registry に書く
 # - licenses / bans: リポジトリに deny.toml があるときに checks で追加する
 #
 # 呼び出し側の例:
@@ -58,8 +59,11 @@ jobs:
             esac
           done
 
+      # cargo-deny の既定では、許可していない取得元は警告だけで成功する。-D で失敗にする
+      # deny.toml の unknown-git / unknown-registry は、片方だけ allow にしても効かない
+      # (両方を allow にすると、取得元の検査そのものを外したことになり、失敗しない)
       - name: Run cargo-deny
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
         with:
-          command: check ${{ inputs.checks }}
+          command: check -D source-not-allowed ${{ inputs.checks }}
           manifest-path: ${{ inputs.manifest-path }}

@@ -1,0 +1,205 @@
+"""検査するワークフローが、確かめられなかったものを成功にしないことを確かめる。
+
+シェルの部分は YAML から取り出して、そのまま bash で動かす。
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+SHA = "a" * 40
+
+
+def _jobs(workflow: str) -> dict[str, Any]:
+    jobs: dict[str, Any] = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]
+    return jobs
+
+
+def _step(workflow: str, job: str, name: str) -> dict[str, Any]:
+    return next(s for s in _jobs(workflow)[job]["steps"] if s.get("name") == name)
+
+
+def _bash(script: str, cwd: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        ["bash", "-e", "-c", script],  # noqa: S607
+        cwd=cwd,
+        env={"PATH": os.environ["PATH"], "HOME": str(cwd), **env},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+# ---------------------------------------------------------------- SHA のピン留め
+
+PIN = _step("reusable-workflow-lint.yml", "workflow-lint", "Check actions are pinned to a commit SHA")["run"]
+
+
+def _pin(repo: Path, files: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    for name, body in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)  # noqa: S607
+    return _bash(PIN, repo)
+
+
+@pytest.mark.parametrize(
+    ("line", "ok"),
+    [
+        (f"- uses: a/b@{SHA}", True),
+        (f"- uses: a/b@{SHA} # v1.0.0", True),
+        (f'- uses: "a/b@{SHA}"', True),
+        (f"- {{uses: a/b@{SHA}, with: {{x: 1}}}}", True),
+        ("- uses: ./.github/actions/x", True),
+        (f"- uses: docker://alpine@sha256:{SHA}", True),
+        ("# - uses: a/b@v4", True),
+        ('- run: |\n      echo "uses: a/b@v4"', True),
+        ("- run: x # note, uses: a/b@v4", True),
+        ('- run: |\n      echo { "a": 1, "uses": 2 }', True),
+        (f"- uses: >-\n      a/b@{SHA}", True),
+        ("- uses: a/b@v4", False),
+        (f"- uses: a/b@v4 # {SHA}", False),
+        ("- {uses: a/b@v4}", False),
+        ("- {name: x, uses: a/b@main}", False),
+        (f"- [{{uses: a/b@{SHA}}}, {{uses: a/b@v4}}]", False),
+        ('- "uses": a/b@v4', False),
+        ("- uses : a/b@v4", False),
+        ("- uses: docker://alpine:3", False),
+        ("- &x uses: a/b@v4", False),
+        ("- {name: x, !!str uses: a/b@v4}", False),
+        ("- ? uses\n    : a/b@v4", False),
+        ('- "us\\x65s": a/b@v4', False),
+        (f"- uses: &x a/b@{SHA}", True),
+        ("- {name: &k uses}\n  - *k : a/b@v4", False),
+        ("- [", False),  # 読めない YAML
+        ("- uses: >-\n    a/b@v4", False),
+    ],
+)
+def test_pin_check(tmp_path: Path, line: str, ok: bool) -> None:
+    proc = _pin(tmp_path, {".github/workflows/x.yml": f"steps:\n  {line}\n"})
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    "path", ["action.yml", "sub/action.yaml", ".github/actions/a/b/action.yml", "日本 語/action.yml"]
+)
+def test_pin_check_covers_every_action_file(tmp_path: Path, path: str) -> None:
+    good = {".github/workflows/x.yml": f"- uses: a/b@{SHA}\n"}
+    proc = _pin(tmp_path, good | {path: "- uses: a/b@v1\n"})
+    assert proc.returncode == 1
+    assert f"file={path},line=1" in proc.stdout
+
+
+def test_pin_check_fails_when_there_is_nothing_to_check(tmp_path: Path) -> None:
+    assert _pin(tmp_path, {"README.md": "x"}).returncode != 0
+
+
+def test_pin_check_fails_outside_a_repository(tmp_path: Path) -> None:
+    assert _bash(PIN, tmp_path, GIT_CEILING_DIRECTORIES=str(tmp_path.parent)).returncode != 0
+
+
+# ---------------------------------------------------------------- shellcheck の対象
+
+SHELLCHECK = _step("reusable-workflow-lint.yml", "workflow-lint", "Run shellcheck")["run"]
+
+
+@pytest.mark.parametrize(
+    ("target", "dirs", "code", "checked"),
+    [
+        ("", ["scripts"], 0, "scripts/a.sh"),
+        ("", [], 0, ""),  # 既定のままで scripts/ が無いリポジトリは対象外
+        ("scripts other", ["scripts", "other"], 0, "scripts/a.sh other/a.sh"),
+        ("scriptz", ["scripts"], 1, ""),
+        ("scripts othr", ["scripts", "other"], 1, ""),
+        (" ", ["scripts"], 1, ""),
+    ],
+)
+def test_shellcheck_target(tmp_path: Path, target: str, dirs: list[str], code: int, checked: str) -> None:
+    for d in dirs:
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "a.sh").write_text("true\n")
+    proc = _bash('shellcheck() { echo "checked: $*"; }\n' + SHELLCHECK, tmp_path, SHELLCHECK_TARGET=target)
+    assert proc.returncode == code, proc.stdout + proc.stderr
+    assert (f"checked: {checked}\n" in proc.stdout) == bool(checked)
+
+
+# ---------------------------------------------------------------- bandit
+
+BANDIT = _step("reusable-py-security.yml", "py-security", "Run bandit")["run"]
+FINDING = "eval(input())\n"
+
+
+def _bandit(repo: Path, target: str) -> subprocess.CompletedProcess[str]:
+    # uv run を外し、テストを動かしている環境の bandit を使う
+    return _bash('uv() { shift; "$@"; }\n' + BANDIT, repo, BANDIT_TARGET=target, RUNNER_TEMP=str(repo))
+
+
+@pytest.mark.parametrize(
+    ("target", "files", "ok"),
+    [
+        ("src", {"src/a.py": "x = 1\n"}, True),
+        ("src", {"src/a.py": ""}, True),
+        ("my src", {"my src/a.py": "x = 1\n"}, True),
+        ("srcc", {"src/a.py": "x = 1\n"}, False),
+        ("src", {"src/a.txt": "x"}, False),
+        ("src", {"src/a.py": "x = 1\n", "src/b.py": "def (:\n"}, False),  # 構文エラーで飛ばされる
+        ("src", {"src/a.py": FINDING}, False),
+    ],
+)
+def test_bandit_target(tmp_path: Path, target: str, files: dict[str, str], ok: bool) -> None:
+    for name, body in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(body)
+    proc = _bandit(tmp_path, target)
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+def test_bandit_follows_a_symlinked_target(tmp_path: Path) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "real" / "a.py").write_text("x = 1\n")
+    (tmp_path / "src").symlink_to("real")
+    proc = _bandit(tmp_path, "src")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("exclude", "ok"),
+    [('exclude_dirs = ["bad.py"]', True), ("", False), ('exclude_dirs = ["src"]', False), ("exclude_dirs = [", False)],
+)
+def test_bandit_reads_exclusions_from_pyproject(tmp_path: Path, exclude: str, ok: bool) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("x = 1\n")
+    (tmp_path / "src" / "bad.py").write_text("def (:\n")
+    (tmp_path / "pyproject.toml").write_text(f"[tool.bandit]\n{exclude}\n")
+    proc = _bandit(tmp_path, "src")
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+# ---------------------------------------------------------------- 式で決まるもの
+
+
+def test_cargo_deny_rejects_unknown_sources() -> None:
+    step = _step("reusable-rust-security.yml", "rust-security", "Run cargo-deny")
+    assert step["with"]["command"].startswith("check -D source-not-allowed ")
+
+
+@pytest.mark.parametrize("workflow", ["gh-infra-plan.yml", "security-audit-scheduled.yml"])
+def test_tracking_issue_closes_only_when_everything_succeeded(workflow: str) -> None:
+    jobs = _jobs(workflow)
+    notify, close = jobs["notify-on-failure"], jobs["close-on-success"]
+    checks = set(jobs) - {"notify-on-failure", "close-on-success"}
+    assert set(notify["needs"]) == set(close["needs"]) == checks
+    assert "if" not in close  # 既定の success(): needs がすべて成功したときだけ動く
+    assert "always()" in notify["if"]
+    for result in ("failure", "cancelled", "skipped"):
+        assert f"contains(needs.*.result, '{result}')" in notify["if"]

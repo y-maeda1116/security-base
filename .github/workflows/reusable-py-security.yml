@@ -43,4 +43,30 @@ jobs:
       - name: Run bandit
         env:
           BANDIT_TARGET: ${{ inputs.bandit-target }}
-        run: uv run bandit -r "$BANDIT_TARGET" -ll
+        run: |
+          # 除外などの設定は [tool.bandit] から読む (-c で渡さないと bandit は読まない)
+          config=()
+          if [ -f pyproject.toml ] && grep -q '^\[tool\.bandit' pyproject.toml; then
+            config=(-c pyproject.toml)
+          fi
+          report="$RUNNER_TEMP/bandit.txt"
+          status=0
+          # -v は、検査したファイルの数 (Files in scope) を出すため
+          uv run bandit "${config[@]}" -r "$BANDIT_TARGET" -ll -v -f txt -o "$report" || status=$?
+          # 0 は問題なし、1 は問題あり。ほかは bandit 自体の失敗
+          if [ "$status" -gt 1 ]; then
+            echo "::error::bandit を実行できませんでした (終了コード $status)。上のログを参照"
+            exit "$status"
+          fi
+          cat "$report"
+          # bandit は、対象が無いときも、読めないファイルを飛ばしたときも成功で終わる。
+          # 検査できていないものを成功にしないよう、どちらも失敗にする
+          if ! grep -qE '^Files in scope \([1-9][0-9]*\):' "$report"; then
+            echo "::error::検査した Python のファイルがありません。bandit-target と除外の設定を確かめてください: $BANDIT_TARGET"
+            exit 1
+          fi
+          if ! grep -qxF 'Files skipped (0):' "$report"; then
+            echo "::error::bandit が検査できなかったファイルがあります (上の Files skipped を参照)"
+            exit 1
+          fi
+          exit "$status"
