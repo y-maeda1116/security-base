@@ -111,7 +111,7 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// validateRelPath は、リポジトリの外を指さない相対パスであることを確かめる。
+// validateRelPath は、リポジトリの中 (.git を除く) を指す相対パスであることを確かめる。
 func validateRelPath(p string) error {
 	if p == "" {
 		return fmt.Errorf("path is required")
@@ -122,6 +122,10 @@ func validateRelPath(p string) error {
 	clean := filepath.ToSlash(filepath.Clean(p))
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
 		return fmt.Errorf("%s must stay inside the repository", p)
+	}
+	// clone の git 設定やフックを差し替えると、続く git コマンドの動きが変わる
+	if first, _, _ := strings.Cut(clean, "/"); strings.EqualFold(first, ".git") {
+		return fmt.Errorf("%s must not be inside .git", p)
 	}
 	return nil
 }

@@ -253,6 +253,11 @@ func TestConfigValidateFilePathsStayInsideRepository(t *testing.T) {
 		{"dst is the repository itself", "a.yml", ".", true},
 		{"src escapes", "../a.yml", "a.yml", true},
 		{"src is absolute", "/etc/hostname", "a.yml", true},
+		{"dst is in .git", "a.yml", ".git/config", true},
+		{"dst is .git itself", "a.yml", ".git", true},
+		{"dst is in .git after cleaning", "a.yml", "x/../.GIT/hooks/pre-commit", true},
+		{"src is in .git", ".git/config", "a.yml", true},
+		{"names that only start with .git", ".gitignore", ".github/CODEOWNERS", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
