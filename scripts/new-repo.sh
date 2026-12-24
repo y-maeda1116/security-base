@@ -110,8 +110,11 @@ FULL_REPO="${OWNER}/${REPO_NAME}"
 
 command -v gh >/dev/null 2>&1 || die "GitHub CLI (gh) is not installed."
 gh auth status >/dev/null 2>&1 || die "gh is not authenticated (run 'gh auth login')."
-gh extension list 2>/dev/null | grep -q "babarot/gh-infra" \
-  || die "gh-infra extension is not installed (see gh-infra/README.md)."
+# grep -q へパイプで渡さない。一致した時点で grep が閉じ、gh が SIGPIPE で落ちると、
+# pipefail により「入っていない」と誤判定する
+if ! gh_extensions="$(gh extension list 2>/dev/null)" || [[ "$gh_extensions" != *"babarot/gh-infra"* ]]; then
+  die "gh-infra extension is not installed (see gh-infra/README.md)."
+fi
 
 if gh repo view "$FULL_REPO" >/dev/null 2>&1; then
   die "Repository ${FULL_REPO} already exists."
