@@ -147,6 +147,8 @@ warn_partial_failure() {
       echo "  Apply them manually:"
       echo "    gh infra apply ${SECURITY_BASE_ROOT}/gh-infra/${OWNER}/ -r ${FULL_REPO} --auto-approve"
       echo "    ${SCRIPT_DIR}/apply-security.sh ${FULL_REPO}"
+      echo "    gh api --method PUT repos/${FULL_REPO}/automated-security-fixes --silent"
+      echo "  Then commit gh-infra/ in security-base if it has uncommitted changes."
     } >&2
   fi
 }
