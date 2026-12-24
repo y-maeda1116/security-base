@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+// copyBetween は、ファイルを1つだけコピーする。
+func copyBetween(t *testing.T, srcDir, dstDir, src, dst string) error {
+	t.Helper()
+	_, err := CopyFiles(srcDir, dstDir, []FileMapping{{Src: src, Dst: dst}})
+	return err
+}
+
 func TestCopyFile(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -46,9 +53,9 @@ func TestCopyFile(t *testing.T) {
 			check: func(t *testing.T, dstDir string) {
 				sub := filepath.Join(dstDir, "sub", "dir")
 				// copy to nested path
-				srcFile := filepath.Join(filepath.Dir(dstDir), "src", "a.yml")
+				srcDir := filepath.Join(filepath.Dir(dstDir), "src")
 				dstFile := filepath.Join(sub, "a.yml")
-				if err := CopyFile(srcFile, dstFile); err != nil {
+				if err := copyBetween(t, srcDir, dstDir, "a.yml", "sub/dir/a.yml"); err != nil {
 					t.Fatalf("CopyFile to nested dir: %v", err)
 				}
 				data, err := os.ReadFile(dstFile)
@@ -130,10 +137,7 @@ func TestCopyFile(t *testing.T) {
 			// Find source files
 			entries, _ := os.ReadDir(srcDir)
 			for _, e := range entries {
-				srcFile := filepath.Join(srcDir, e.Name())
-				dstFile := filepath.Join(dstDir, e.Name())
-
-				err := CopyFile(srcFile, dstFile)
+				err := copyBetween(t, srcDir, dstDir, e.Name(), e.Name())
 				if (err != nil) != tt.wantErr {
 					t.Errorf("CopyFile() error = %v, wantErr %v", err, tt.wantErr)
 				}
@@ -253,5 +257,85 @@ func TestRemoveFilesRejectsPathOutsideRepo(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Errorf("file outside the repo must not be removed: %v", err)
+	}
+}
+
+// 対象のパスにシンボリックリンクが含まれていたら、行き先を問わず読み書き・削除しない。
+// clone の外だけでなく、中の .git へ向くリンクもあるため。
+func TestFileOperationsRejectSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on Windows")
+	}
+	links := map[string]func(outside string) string{
+		"outside": func(outside string) string { return outside },
+		".git":    func(string) string { return ".git" },
+	}
+	for name, linkTo := range links {
+		setup := func(t *testing.T) (repo, other, victim string) {
+			t.Helper()
+			repo, other = t.TempDir(), t.TempDir()
+			outside := t.TempDir()
+			if err := os.Mkdir(filepath.Join(repo, ".git"), 0750); err != nil {
+				t.Fatal(err)
+			}
+			to := linkTo(outside)
+			victimDir := to
+			if !filepath.IsAbs(to) {
+				victimDir = filepath.Join(repo, to)
+			}
+			victim = filepath.Join(victimDir, "a.yml")
+			for path, body := range map[string]string{victim: "keep", filepath.Join(other, "a.yml"): "new"} {
+				if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(to, filepath.Join(repo, "dir")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(to, "a.yml"), filepath.Join(repo, "file.yml")); err != nil {
+				t.Fatal(err)
+			}
+			return repo, other, victim
+		}
+		assertKept := func(t *testing.T, victim string) {
+			t.Helper()
+			data, err := os.ReadFile(victim)
+			if err != nil || string(data) != "keep" {
+				t.Errorf("linked file changed: %q, %v", data, err)
+			}
+		}
+
+		for _, p := range []string{"dir/a.yml", "dir/new/b.yml", "file.yml"} {
+			t.Run(name+"/write "+p, func(t *testing.T) {
+				repo, other, victim := setup(t)
+				if err := copyBetween(t, other, repo, "a.yml", p); err == nil {
+					t.Error("expected an error")
+				}
+				assertKept(t, victim)
+			})
+			t.Run(name+"/read "+p, func(t *testing.T) {
+				repo, other, _ := setup(t)
+				if err := copyBetween(t, repo, other, p, "out.yml"); err == nil {
+					t.Error("expected an error")
+				}
+				if _, err := os.Stat(filepath.Join(other, "out.yml")); !os.IsNotExist(err) {
+					t.Errorf("out.yml should not be created: %v", err)
+				}
+			})
+		}
+		t.Run(name+"/delete through a linked directory", func(t *testing.T) {
+			repo, _, victim := setup(t)
+			if _, err := RemoveFiles(repo, []string{"dir/a.yml"}); err == nil {
+				t.Error("expected an error")
+			}
+			assertKept(t, victim)
+		})
+		t.Run(name+"/delete the link itself", func(t *testing.T) {
+			repo, _, victim := setup(t)
+			if removed, err := RemoveFiles(repo, []string{"file.yml"}); err != nil || len(removed) != 1 {
+				t.Errorf("RemoveFiles() = %v, %v", removed, err)
+			}
+			assertKept(t, victim)
+		})
 	}
 }

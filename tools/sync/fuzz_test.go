@@ -12,6 +12,7 @@ import (
 // go test -fuzz=FuzzLoadConfig -fuzztime=30s で行う。
 func FuzzLoadConfig(f *testing.F) {
 	f.Add([]byte("source:\n  owner: o\n  repo: r\n  branch: b\nfiles:\n  - src: a\n    dst: b\ntargets:\n  - owner: o\n    repo: r\n    branch_prefix: p\n"))
+	f.Add([]byte("source:\n  owner: o\n  repo: r\n  branch: b\nfiles:\n  - src: a\n    dst: ../b\ntargets:\n  - owner: o\n    repo: r\n    branch_prefix: p\n"))
 	f.Add([]byte(""))
 	f.Add([]byte("not: [valid: yaml"))
 	f.Add([]byte("files:\n  - src: a\ntargets: []\n"))
@@ -39,6 +40,12 @@ func FuzzLoadConfig(f *testing.F) {
 		}
 		if len(cfg.Files) == 0 || len(cfg.Targets) == 0 {
 			t.Fatalf("unvalidated config returned: files=%d targets=%d", len(cfg.Files), len(cfg.Targets))
+		}
+		// 読み書きするパスは、すべてリポジトリの中に収まるはず
+		for _, m := range cfg.Files {
+			if !filepath.IsLocal(m.Src) || !filepath.IsLocal(m.Dst) {
+				t.Fatalf("path escapes the repository: src=%q dst=%q", m.Src, m.Dst)
+			}
 		}
 	})
 }
