@@ -19,7 +19,7 @@ on:
         type: string
         default: ""
       eslint-target:
-        description: "Files or directories for ESLint to check"
+        description: "Files or directories for ESLint to check (space- or newline-separated; no {a,b} braces)"
         required: false
         type: string
         default: "."
@@ -88,10 +88,77 @@ jobs:
           if [ -n "$ESLINT_CONFIG" ]; then
             args+=(--config "$ESLINT_CONFIG")
           fi
-          # eslint-target は空白区切りで複数指定可
-          read -r -a targets <<< "$ESLINT_TARGET"
-          if [ "$PACKAGE_MANAGER" = "yarn" ]; then
-            yarn eslint "${args[@]}" "${targets[@]}"
-          else
-            npx --no-install eslint "${args[@]}" "${targets[@]}"
+          # eslint-target は空白か改行で区切って複数指定可
+          read -r -d '' -a targets <<< "$ESLINT_TARGET" || true
+          if [ "${#targets[@]}" -eq 0 ]; then
+            targets=(.)
           fi
+          # ESLint は、設定の files に当てはまらない .ts などを黙って飛ばす。漏れを見つけるための一覧。
+          # { } など git が読めない書き方では一覧を作れないので、空なら失敗にする
+          tracked="$RUNNER_TEMP/tracked"
+          : > "$tracked"
+          for target in "${targets[@]}"; do
+            if [ -z "$(git ls-files -- ":(glob)$target")" ]; then
+              echo "::error::eslint-target に当てはまるファイルがリポジトリにありません ({ } は使えません。空白で区切って並べてください): $target"
+              exit 1
+            fi
+            git ls-files -z -- ":(glob)$target" >> "$tracked"
+          done
+          # 結果は JSON で受け取り、下で検査の漏れを確かめてから、読みやすい形で出す
+          report="$RUNNER_TEMP/eslint.json"
+          rm -f "$report"
+          args+=(--format json --output-file "$report")
+          status=0
+          if [ "$PACKAGE_MANAGER" = "yarn" ]; then
+            yarn eslint "${args[@]}" "${targets[@]}" || status=$?
+          else
+            npx --no-install eslint "${args[@]}" "${targets[@]}" || status=$?
+          fi
+          # 0 は問題なし、1 は問題あり。ほかは設定の誤りなど、ESLint 自体の失敗
+          if [ "$status" -gt 1 ]; then
+            exit "$status"
+          fi
+          # ファイルごとに、eslint-plugin-security のルールが 1 つ以上有効かを確かめる
+          REPORT="$report" TRACKED="$tracked" node --input-type=module - <<'JS'
+          import { existsSync, readFileSync } from "node:fs";
+          import path from "node:path";
+          import { ESLint } from "eslint";
+
+          const results = JSON.parse(readFileSync(process.env.REPORT, "utf8"));
+          const options = { overrideConfigFile: process.env.ESLINT_CONFIG || undefined };
+          const eslint = new ESLint(options);
+          // isPathIgnored は、どの files にも当てはまらないファイルも「無視」と答える。
+          // すべてのファイルを対象にした設定で調べ、ignores に入れたものだけを見分ける
+          // (末尾が /* の files は、ESLint が「当てはまった」と数えないので使わない)
+          const ignores = new ESLint({ ...options, baseConfig: [{ files: ["**/*.*"] }] });
+          console.log(await (await eslint.loadFormatter("stylish")).format(results));
+
+          const enabled = (rule) => ![0, "off"].includes(Array.isArray(rule) ? rule[0] : rule);
+          // JSON や Markdown など、security のルールが対象にしない言語は数えない
+          const isCode = (file) => /\.([cm]?[jt]sx?|vue|svelte|astro)$/.test(file);
+          const linted = new Set(results.map((r) => r.filePath));
+          const tracked = readFileSync(process.env.TRACKED, "utf8").split("\0").filter(Boolean).map((f) => path.resolve(f));
+          const missing = [];
+          let checked = 0;
+          for (const file of new Set([...linted, ...tracked])) {
+            // ignores に入れたファイルは、わざと外したものとして数えない
+            if (!isCode(file) || !existsSync(file)) continue;
+            if (await ignores.isPathIgnored(file)) continue;
+            checked += 1;
+            const rules = (await eslint.calculateConfigForFile(file))?.rules ?? {};
+            if (!linted.has(file) || !Object.keys(rules).some((name) => name.startsWith("security/") && enabled(rules[name]))) {
+              missing.push(path.relative(process.cwd(), file));
+            }
+          }
+          if (checked === 0) {
+            console.log("::error::ESLint が検査した JavaScript / TypeScript のファイルがありません");
+            process.exit(1);
+          }
+          if (missing.length > 0) {
+            console.log(`::error::eslint-plugin-security のルールが効いていないファイルが ${missing.length} 件あります。直し方: https://github.com/y-maeda1116/security-base#eslint-plugin-security-のルールが効いていないと出たら`);
+            console.log(missing.slice(0, 20).join("\n"));
+            process.exit(1);
+          }
+          console.log(`eslint-plugin-security: ${checked} 件のファイルで有効`);
+          JS
+          exit "$status"
