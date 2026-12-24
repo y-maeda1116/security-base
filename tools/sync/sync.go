@@ -14,6 +14,7 @@ type TargetResult struct {
 	Target  Target
 	Skipped bool
 	PRURL   string
+	Diff    string // dry-run のときだけ入る、配布先に届く差分
 	Error   error
 }
 
@@ -23,6 +24,7 @@ type GitOps interface {
 	CheckoutBranch(dir, branch string) error
 	Checkout(dir, branch string) error
 	HasChanges(dir string) (bool, error)
+	Diff(dir string) (string, error)
 	Commit(dir, message string) error
 	Push(dir, remote, branch string) error
 	GetSHA(dir string) (string, error)
@@ -40,6 +42,7 @@ type Syncer struct {
 	github GitHubOps
 	config *Config
 	srcDir string // pre-cloned source directory (empty = clone in SyncAll)
+	dryRun bool   // true なら差分を調べるだけで、commit・push・PR 作成をしない
 }
 
 // NewSyncer creates a new Syncer.
@@ -123,14 +126,17 @@ func (s *Syncer) syncTarget(ctx context.Context, target Target, srcDir string) T
 	}
 
 	// 2. Skip if a previous sync PR is still open (avoid piling up PRs)
-	hasPR, err := s.github.HasOpenSyncPR(ctx, target.Owner, target.Repo, target.BranchPrefix)
-	if err != nil {
-		result.Error = fmt.Errorf("check existing PR: %w", err)
-		return result
-	}
-	if hasPR {
-		result.Skipped = true
-		return result
+	// dry-run は未処理の PR があっても差分を見せる (GitHub API を使わない)
+	if !s.dryRun {
+		hasPR, err := s.github.HasOpenSyncPR(ctx, target.Owner, target.Repo, target.BranchPrefix)
+		if err != nil {
+			result.Error = fmt.Errorf("check existing PR: %w", err)
+			return result
+		}
+		if hasPR {
+			result.Skipped = true
+			return result
+		}
 	}
 
 	// 3. Clone target into unique temp dir
@@ -174,6 +180,15 @@ func (s *Syncer) syncTarget(ctx context.Context, target Target, srcDir string) T
 	}
 	if !changed {
 		result.Skipped = true
+		return result
+	}
+
+	// dry-run はここで終わる。以降は配布先への書き込みにつながる処理
+	if s.dryRun {
+		result.Diff, err = s.git.Diff(targetDir)
+		if err != nil {
+			result.Error = fmt.Errorf("diff: %w", err)
+		}
 		return result
 	}
 

@@ -15,6 +15,8 @@ type stubGitOps struct {
 	checkoutErr   error
 	hasChanges    bool
 	hasChangesErr error
+	diff          string
+	diffErr       error
 	commitErr     error
 	pushErr       error
 	sha           string
@@ -40,6 +42,11 @@ func (s *stubGitOps) Checkout(dir, branch string) error {
 func (s *stubGitOps) HasChanges(dir string) (bool, error) {
 	s.calls = append(s.calls, "HasChanges")
 	return s.hasChanges, s.hasChangesErr
+}
+
+func (s *stubGitOps) Diff(dir string) (string, error) {
+	s.calls = append(s.calls, "Diff")
+	return s.diff, s.diffErr
 }
 
 func (s *stubGitOps) Commit(dir, message string) error {
