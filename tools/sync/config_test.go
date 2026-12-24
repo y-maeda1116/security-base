@@ -235,3 +235,42 @@ func TestBundledConfigIsValid(t *testing.T) {
 		t.Fatalf("config.yaml: %v", err)
 	}
 }
+
+// src・dst が外を指すと、空実行でも clone の外のファイルを読み書きしてしまう。
+func TestConfigValidateFilePathsStayInsideRepository(t *testing.T) {
+	tests := []struct {
+		name    string
+		src     string
+		dst     string
+		wantErr bool
+	}{
+		{"nested path", ".github/workflows/a.yml", "configs/a.yml", false},
+		{"dst is not in clean form", "a.yml", "a/../b.yml", true},
+		{"src is not in clean form", "./a.yml", "a.yml", true},
+		{"trailing slash", "a.yml", "b.yml/", true},
+		{"name starting with dots", "..a.yml", "..a.yml", false},
+		{"dst escapes", "a.yml", "../a.yml", true},
+		{"dst escapes after cleaning", "a.yml", "a/../../b.yml", true},
+		{"dst is absolute", "a.yml", "/tmp/a.yml", true},
+		{"dst is the repository itself", "a.yml", ".", true},
+		{"src escapes", "../a.yml", "a.yml", true},
+		{"src is absolute", "/etc/hostname", "a.yml", true},
+		{"dst is in .git", "a.yml", ".git/config", true},
+		{"dst is .git itself", "a.yml", ".git", true},
+		{"dst is in .git with another case", "a.yml", ".GIT/hooks/pre-commit", true},
+		{"src is in .git", ".git/config", "a.yml", true},
+		{"names that only start with .git", ".gitignore", ".github/CODEOWNERS", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := Config{
+				Source:  Source{Owner: "o", Repo: "r", Branch: "main"},
+				Files:   []FileMapping{{Src: tt.src, Dst: tt.dst}},
+				Targets: []Target{{Owner: "o", Repo: "t", BranchPrefix: "p"}},
+			}
+			if err := cfg.validate(); (err != nil) != tt.wantErr {
+				t.Errorf("validate() with src %q, dst %q = %v, wantErr %v", tt.src, tt.dst, err, tt.wantErr)
+			}
+		})
+	}
+}

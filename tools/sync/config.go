@@ -74,6 +74,13 @@ func (c *Config) validate() error {
 		if f.Src == "" || f.Dst == "" {
 			return fmt.Errorf("files[%d]: src and dst are required", i)
 		}
+		// 空実行でも clone へのコピーは行うため、外を指すパスはここで止める
+		if err := validateRelPath(f.Src); err != nil {
+			return fmt.Errorf("files[%d].src: %w", i, err)
+		}
+		if err := validateRelPath(f.Dst); err != nil {
+			return fmt.Errorf("files[%d].dst: %w", i, err)
+		}
 	}
 	dsts := make(map[string]bool, len(c.Files))
 	for _, f := range c.Files {
@@ -104,7 +111,7 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// validateRelPath は、配布先リポジトリの外を指さない相対パスであることを確かめる。
+// validateRelPath は、リポジトリの中 (.git を除く) を指す相対パスであることを確かめる。
 func validateRelPath(p string) error {
 	if p == "" {
 		return fmt.Errorf("path is required")
@@ -115,6 +122,14 @@ func validateRelPath(p string) error {
 	clean := filepath.ToSlash(filepath.Clean(p))
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
 		return fmt.Errorf("%s must stay inside the repository", p)
+	}
+	// clone の git 設定やフックを差し替えると、続く git コマンドの動きが変わる
+	if first, _, _ := strings.Cut(clean, "/"); strings.EqualFold(first, ".git") {
+		return fmt.Errorf("%s must not be inside .git", p)
+	}
+	// 検証した形と実際に使う形を同じにする。exclude と dst も文字列で比べている
+	if p != clean {
+		return fmt.Errorf("%s must be written as %s", p, clean)
 	}
 	return nil
 }
