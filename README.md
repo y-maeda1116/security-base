@@ -321,6 +321,9 @@ main ブランチにマージされた変更のうち同期対象ファイル
   (例: Rust テンプレートには `configs/.golangci.yml` を配らない)
 - 削除の伝播: `delete` に書いたパスは、配布先に残っていれば同期PRで削除する
   (同期対象から外した旧ファイル用)
+- 空実行: `cd tools/sync && go run . -dry-run -src ../..` で、手元の内容 (未コミットの変更を含む) が
+  マージされたら各配布先に届く差分を表示する。commit・push・PR 作成はせず、トークンも使わない。
+  `-src` を省くと main の内容で調べる。`-src` は `-dry-run` なしでは使えない
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
   (同期先のテンプレート 5 リポのみ、Contents / Pull requests / Workflows の読み書き権限)

@@ -79,6 +79,12 @@ func (g *GitClient) HasChanges(dir string) (bool, error) {
 	return false, nil
 }
 
+// Diff returns the staged changes compared to HEAD. Call it after HasChanges,
+// which stages everything.
+func (g *GitClient) Diff(dir string) (string, error) {
+	return g.runner.Run("git", "-C", dir, "diff", "--cached", "--no-color", "--no-ext-diff", "HEAD")
+}
+
 // Commit commits all staged changes with the given message.
 func (g *GitClient) Commit(dir, message string) error {
 	_, err := g.runner.Run("git", "-C", dir, "commit", "-m", message)
