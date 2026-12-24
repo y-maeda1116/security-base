@@ -70,6 +70,19 @@ spec:
           contexts:
             - context: "Python CI"
             - context: "Go Test (tools/sync)"
+    # 使う側はタグの更新を無人で受け取るため、打ったタグの付け替えと削除を禁じる
+    # (新しいタグを打つことはできる)
+    - name: protect-tags
+      target: tag
+      enforcement: active
+      conditions:
+        ref_name:
+          include:
+            - refs/tags/v*
+      rules:
+        update: true
+        deletion: true
+        non_fast_forward: true
   actions:
     enabled: true
     allowed_actions: all
