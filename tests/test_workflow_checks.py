@@ -203,3 +203,22 @@ def test_tracking_issue_closes_only_when_everything_succeeded(workflow: str) -> 
     assert "always()" in notify["if"]
     for result in ("failure", "cancelled", "skipped"):
         assert f"contains(needs.*.result, '{result}')" in notify["if"]
+
+
+# ---------------------------------------------------------------- 版の既定値と、配らないもの
+
+
+def test_default_versions_are_written_only_in_reusable_workflows() -> None:
+    for path in WORKFLOWS.glob("*.yml"):
+        if path.name.startswith("reusable-"):
+            continue
+        for job in _jobs(path.name).values():
+            for step in job.get("steps", []):
+                version = str(step.get("with", {}).get("go-version", "${{"))
+                assert version.startswith("${{"), f"{path.name}: {step.get('name')}"
+
+
+def test_workflows_are_never_distributed() -> None:
+    config = yaml.safe_load((WORKFLOWS.parent.parent / "tools" / "sync" / "config.yaml").read_text(encoding="utf-8"))
+    paths = [f["dst"] for f in config["files"]] + config["delete"]
+    assert not [p for p in paths if p.startswith(".github/workflows/")]

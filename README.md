@@ -122,7 +122,7 @@ on:
 jobs:
   go-security:
     uses: y-maeda1116/security-base/.github/workflows/reusable-go-security.yml@<タグのコミット SHA> # v1.0.0
-    # 既定値は Go 1.27.x / golangci-lint v2.16.0 / govulncheck v1.11.0。
+    # Go・golangci-lint・govulncheck の版の既定値は、reusable-go-security.yml の inputs にある。
     # 必要なときだけ with: で上書きする (例: go-version: "1.28")
 ```
 
@@ -326,7 +326,7 @@ eslint-plugin-security に存在しないルール名も含んでいたため)�
 ## テンプレートリポジトリへの自動同期
 
 main ブランチにマージされた変更のうち同期対象ファイル
-(`configs/` / `scripts/` / `CODEOWNERS`。reusable workflows は全テンプレートで `exclude` 済みで配布しない) に
+(`configs/` / `scripts/` / `CODEOWNERS`。reusable workflows は配布しない) に
 該当するものがある場合、`Sync Templates` ワークフローが自動でテンプレートリポジトリ
 (python-template-base / template-go-cross / template-rust-cross / template-web-pwa / template-scheduled-bot) へ同期PRを作成します。
 
@@ -342,8 +342,8 @@ main ブランチにマージされた変更のうち同期対象ファイル
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
   (同期先のテンプレート 5 リポのみ、Contents / Pull requests の読み書き権限)。
-  ワークフローは配らないため Workflows の権限は付けない。配布先を足すときも `reusable-*.yml` を
-  `exclude` に入れる (入れないと push が拒否される)
+  ワークフローは配らないため Workflows の権限は付けない (`tools/sync/config.yaml` の `files` に
+  `reusable-*.yml` を足すと push が拒否される)
 - PAT の「Regenerate token」を押すと古い値はその場で無効になる。押したら同じ流れで
   `SYNC_TOKEN` を貼り替え、Sync Templates を手動実行して成功を確かめる
   (貼り替え忘れると次の同期で `401 Bad credentials` になる)。設定を変えるだけなら Edit を使う
