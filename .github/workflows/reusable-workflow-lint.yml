@@ -1,7 +1,7 @@
 name: Reusable Workflow Lint
 
 # ワークフロー定義そのものを検査する。
-# - `uses:` がコミット SHA (40 桁) でピン留めされていること
+# - ワークフローと action.yml の `uses:` がコミット SHA (40 桁) でピン留めされていること
 #   (リポジトリ内の ./ 参照と docker:// のダイジェスト指定は対象外)
 # - scripts/ 配下のシェルスクリプトが shellcheck を通ること
 #
@@ -14,10 +14,10 @@ on:
   workflow_call:
     inputs:
       shellcheck-target:
-        description: "shellcheck で検査するディレクトリ (空白区切り。存在しないものは無視)"
+        description: "shellcheck で検査するディレクトリ (空白区切り。.sh が無いものを指定すると失敗)。空なら scripts/ を、あれば検査する"
         required: false
         type: string
-        default: "scripts"
+        default: ""
 
 permissions:
   contents: read
@@ -35,39 +35,80 @@ jobs:
       - name: Check actions are pinned to a commit SHA
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          status=0
-          for f in .github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml; do
-            while IFS=: read -r line ref; do
-              case "$ref" in
-                ./*) continue ;;
-                docker://*@sha256:*) continue ;;
-              esac
-              if ! [[ "$ref" =~ @[0-9a-f]{40}$ ]]; then
-                echo "::error file=$f,line=$line::コミット SHA でピン留めされていません: $ref"
-                status=1
-              fi
-            done < <(grep -nE '^\s*(-\s*)?uses:\s*' "$f" \
-              | sed -E 's/^([0-9]+):\s*(-\s*)?uses:\s*/\1:/; s/\s+#.*$//' \
-              | tr -d "\"'" || true)
-          done
-          if [ "$status" -eq 0 ]; then
-            echo "すべての uses: がコミット SHA でピン留めされています。"
+          # 一覧の取得に失敗したらここで止まる (set -e)
+          files=$(git -c core.quotepath=off ls-files -- \
+            '.github/workflows/*.yml' '.github/workflows/*.yaml' \
+            'action.yml' 'action.yaml' '**/action.yml' '**/action.yaml')
+          if [ -z "$files" ]; then
+            echo "::error::検査するワークフローがありません"
+            exit 1
           fi
-          exit "$status"
+          # 書き方の違い ({ } の中・引用符・アンカーなど) で漏れないよう、YAML として読んで
+          # uses のキーをすべて調べる。ruby はランナーに入っているもので、YAML は標準ライブラリ。
+          # 無いとき・読めないファイルがあるときは失敗で終わる
+          mapfile -t paths <<<"$files"
+          LC_ALL=C.UTF-8 ruby - "${paths[@]}" <<'RUBY'
+          require "psych"
+
+          def uses_values(node, found = [])
+            if node.is_a?(Psych::Nodes::Mapping)
+              node.children.each_slice(2) do |key, value|
+                # キーがエイリアスだと名前が分からないため、uses とみなして調べる
+                found << value if !key.is_a?(Psych::Nodes::Scalar) || key.value == "uses"
+              end
+            end
+            (node.children || []).each { |child| uses_values(child, found) }
+            found
+          end
+
+          def pinned?(ref)
+            ref.start_with?("./") || ref.match?(%r{\Adocker://.+@sha256:\h+\z}) || ref.match?(/@[0-9a-f]{40}\z/)
+          end
+
+          bad = false
+          ARGV.each do |file|
+            uses_values(Psych.parse_stream(File.read(file, encoding: "UTF-8"), filename: file)).each do |value|
+              # エイリアスなど、文字列でない値は中身を確かめられないため違反にする
+              ref = value.is_a?(Psych::Nodes::Scalar) ? value.value.strip : "(文字列ではない値)"
+              next if pinned?(ref)
+              puts "::error file=#{file},line=#{value.start_line + 1}::コミット SHA でピン留めされていません: #{ref}"
+              bad = true
+            end
+          end
+          exit 1 if bad
+          puts "すべての uses: がコミット SHA でピン留めされています。"
+          RUBY
 
       - name: Run shellcheck
         env:
           SHELLCHECK_TARGET: ${{ inputs.shellcheck-target }}
         run: |
           set -euo pipefail
-          read -r -a targets <<< "$SHELLCHECK_TARGET"
+          if [ -z "$SHELLCHECK_TARGET" ]; then
+            if [ ! -d scripts ]; then
+              echo "scripts/ が無いため、シェルスクリプトの検査はありません。"
+              exit 0
+            fi
+            targets=(scripts)
+          else
+            read -r -a targets <<< "$SHELLCHECK_TARGET"
+            if [ "${#targets[@]}" -eq 0 ]; then
+              echo "::error::shellcheck-target が空白だけです"
+              exit 1
+            fi
+          fi
           files=()
           for t in "${targets[@]}"; do
-            [ -d "$t" ] || continue
-            while IFS= read -r -d '' f; do
-              files+=("$f")
-            done < <(find "$t" -type f -name '*.sh' -print0)
+            found=()
+            if [ -d "$t" ]; then
+              mapfile -d '' -t found < <(find "$t" -type f -name '*.sh' -print0)
+            fi
+            # 名前を指定されたのに検査するものが無ければ、誤記とみなす
+            if [ "${#found[@]}" -eq 0 ] && [ -n "$SHELLCHECK_TARGET" ]; then
+              echo "::error::shellcheck-target に .sh ファイルがありません: $t"
+              exit 1
+            fi
+            files+=("${found[@]}")
           done
           if [ "${#files[@]}" -eq 0 ]; then
             echo "検査対象のシェルスクリプトはありません。"

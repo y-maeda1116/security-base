@@ -1,7 +1,7 @@
 name: Scheduled Security Audit
 
 # 週次で自リポジトリのセキュリティ監査を実行し、main の赤状態がPR発火なしで
-# 放置されるのを防ぐ。失敗時はissueを起票し、次回成功時に自動で閉じる。
+# 放置されるのを防ぐ。成功しなければissueを起票し、次回成功時に自動で閉じる。
 
 on:
   schedule:
@@ -34,7 +34,8 @@ jobs:
   notify-on-failure:
     name: Open issue on failure
     needs: [py-audit, go-audit, secret-scan]
-    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    # 取り消しやスキップも「確かめられなかった」なので知らせる
+    if: ${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -52,7 +53,7 @@ jobs:
           LABEL="security-audit-failed"
           gh label create "$LABEL" --description "Scheduled security audit failed" --color D73A4A 2>/dev/null || true
           EXISTING=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
-          BODY="Scheduled security audit failed.
+          BODY="Scheduled security audit failed or did not finish.
 
           Results:
           - py-audit:    ${PY_RESULT}
@@ -73,7 +74,7 @@ jobs:
   close-on-success:
     name: Close resolved issue on success
     needs: [py-audit, go-audit, secret-scan]
-    if: ${{ always() && !contains(needs.*.result, 'failure') }}
+    # if を書かない: needs がすべて成功したときだけ動く
     runs-on: ubuntu-latest
     permissions:
       issues: write

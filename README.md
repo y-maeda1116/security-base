@@ -143,6 +143,11 @@ jobs:
       python-version: "3.13"
 ```
 
+bandit の除外などは、リポジトリの `pyproject.toml` の `[tool.bandit]` に書きます (Python 3.10 以前では、
+dev の依存を `bandit[toml]` にします)。`exclude_dirs` は
+パスの部分一致なので、広く外しすぎないようにします。検査する Python の
+ファイルが無いときや、構文エラーなどで検査できないファイルがあるときは失敗します。
+
 ### Rustプロジェクトのセキュリティチェック
 
 ```yaml
@@ -163,6 +168,9 @@ jobs:
 ```
 
 cargo-deny で、既知の脆弱性 (RustSec)・crates.io 以外の取得元・ライセンスを検査します。
+crates.io 以外から取得する依存があると失敗します。使うものは `deny.toml` の `[sources]` で
+`allow-git` / `allow-registry` に書きます。`unknown-git` か `unknown-registry` の片方だけを `"allow"` に
+しても失敗します (両方を `"allow"` にすると、取得元の検査そのものが外れます)。
 clippy と rustfmt は、システムライブラリの有無がリポジトリごとに違うため各リポの CI で実行します。
 
 ### TypeScriptプロジェクトのセキュリティチェック
@@ -228,8 +236,9 @@ jobs:
 
 ### ワークフロー自体の検査
 
-`uses:` がコミット SHA でピン留めされているか、`scripts/` 配下のシェルスクリプトが
-shellcheck を通るかを検査する。
+ワークフローと `action.yml` の `uses:` がコミット SHA でピン留めされているか、`scripts/` 配下の
+シェルスクリプトが shellcheck を通るかを検査する。ほかのディレクトリを見るときは
+`shellcheck-target` に空白区切りで書く (`.sh` が無いディレクトリを書くと、誤記とみなして失敗する)。
 
 ```yaml
 # .github/workflows/ci.yml などに追加
