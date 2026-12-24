@@ -11,6 +11,7 @@ GitHubリポジトリのセキュリティ設定を共通管理するための�
 
 ```
 security-base/
+├── .claude/skills/verify/      # 変更を手元で確かめる手順 (Claude Code のスキル)
 ├── .github/
 │   ├── workflows/              # GitHub Actions ワークフロー
 │   │   ├── ci.yml                        # Python CI (uv + ruff + mypy + pytest + pip-audit)
@@ -20,6 +21,7 @@ security-base/
 │   │   ├── reusable-rust-security.yml
 │   │   ├── reusable-secret-scan.yml
 │   │   ├── reusable-workflow-lint.yml    # SHA ピン留め・シェルスクリプトの検査
+│   │   ├── codeql.yml                    # CodeQL (Go / Python の静的解析)
 │   │   ├── scorecard.yml                 # OpenSSF Scorecard 週次スコア化
 │   │   ├── security-audit-scheduled.yml  # 週次セルフ監査
 │   │   ├── gh-infra-plan.yml             # 週次ドリフト検出 (gh infra plan --detailed-exitcode)
@@ -33,7 +35,8 @@ security-base/
 │   ├── .golangci.yml
 │   └── eslint.config.base.mjs  # ESLint flat config (9+)
 ├── scripts/                    # 自動化スクリプト
-│   └── apply-security.sh
+│   ├── apply-security.sh
+│   └── new-repo.sh
 ├── src/                        # Python package
 ├── tests/                      # Python tests
 ├── tools/
@@ -330,8 +333,8 @@ main ブランチにマージされた変更のうち同期対象ファイル
 - PAT の「Regenerate token」を押すと古い値はその場で無効になる。押したら同じ流れで
   `SYNC_TOKEN` を貼り替え、Sync Templates を手動実行して成功を確かめる
   (貼り替え忘れると次の同期で `401 Bad credentials` になる)。設定を変えるだけなら Edit を使う
-- 差分がない場合はスキップ (同一内容のPRが既に開いていても、新規ブランチの差分が
-  空にならない限りPRが新規作成される点に注意)
+- 差分がない場合と、前回の同期PRがまだ開いている場合はスキップする。後者では新しい変更が
+  開いているPRに足されないため、PRを片付けてから Sync Templates を手動実行する
 - `dependabot.yml` は同期対象外。security-base 自身のものは gomod
   (`/tools/sync`) を含み他リポジトリでは不正な設定になるため、各リポジトリで
   言語エコシステム (pip / npm / gomod) に合わせて自己管理する

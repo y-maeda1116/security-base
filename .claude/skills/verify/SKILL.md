@@ -15,7 +15,8 @@ CI と同じ検査を通すだけでなく、変えたところを実際に動�
 ## やらないこと
 
 - `tools/sync` を `-dry-run` なしで動かさない (配布先に push し、PR を作る)
-- `gh infra apply`・`scripts/apply-security.sh`・`scripts/new-repo.sh`・`gh-infra/*.sh` を動かさない (GitHub の設定や管理ファイルを書き換える)
+- `gh infra apply`・`scripts/apply-security.sh`・`gh-infra/*.sh` を動かさない (GitHub の設定や管理ファイルを書き換える)
+- `scripts/new-repo.sh` は `--dry-run` を付けたときだけ動かす (付けないとリポジトリを作る)
 - 検査を通すために、除外 (`//nolint`・`# noqa`・`ignore`) やカバレッジの下限を変えない。必要なら理由を添えて相談する
 
 ## 1. 変えた場所を見る

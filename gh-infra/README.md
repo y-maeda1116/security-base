@@ -50,7 +50,7 @@ gh infra plan gh-infra/y-maeda1116/ -r y-maeda1116/til
 テンプレートから新規作成する場合は `scripts/new-repo.sh` で以下を一括実行できる:
 
 ```bash
-./scripts/new-repo.sh <name> --template ts   # 作成 + 登録 + 適用 + 管理PR作成
+./scripts/new-repo.sh <name> --template pwa  # 作成 + 登録 + 適用 + 管理PR作成
 ```
 
 既存リポジトリを追加する場合 (または手動で行う場合):
