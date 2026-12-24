@@ -74,6 +74,13 @@ func (c *Config) validate() error {
 		if f.Src == "" || f.Dst == "" {
 			return fmt.Errorf("files[%d]: src and dst are required", i)
 		}
+		// 空実行でも clone へのコピーは行うため、外を指すパスはここで止める
+		if err := validateRelPath(f.Src); err != nil {
+			return fmt.Errorf("files[%d].src: %w", i, err)
+		}
+		if err := validateRelPath(f.Dst); err != nil {
+			return fmt.Errorf("files[%d].dst: %w", i, err)
+		}
 	}
 	dsts := make(map[string]bool, len(c.Files))
 	for _, f := range c.Files {
@@ -104,7 +111,7 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// validateRelPath は、配布先リポジトリの外を指さない相対パスであることを確かめる。
+// validateRelPath は、リポジトリの外を指さない相対パスであることを確かめる。
 func validateRelPath(p string) error {
 	if p == "" {
 		return fmt.Errorf("path is required")
