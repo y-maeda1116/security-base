@@ -103,20 +103,25 @@ analysis_status() {
   read_setting "/repos/${REPO}" ".security_and_analysis.$1.status // \"unavailable\""
 }
 
+is_ok() {
+  [[ "$1" == "enabled" || ("$2" == "optional" && "$1" == "unavailable") ]]
+}
+
 FAILED=0
 
 # check <表示名> <required|optional> <状態を返すコマンド...>
+# optional は、使えない (unavailable) ことだけを許す。使えるのに無効なら漏れとして扱う
 check() {
   local label="$1" level="$2" status
   shift 2
   status="$("$@")"
   # 変更の直後は古い値が返ることがあるため、少し待って読み直す
   for _ in 1 2; do
-    [[ "$status" == "enabled" || "$level" == "optional" ]] && break
+    is_ok "$status" "$level" && break
     sleep "${VERIFY_INTERVAL:-2}"
     status="$("$@")"
   done
-  if [[ "$status" != "enabled" && "$level" == "required" ]]; then
+  if ! is_ok "$status" "$level"; then
     FAILED=1
     status="${status}  <- NOT ENABLED"
   fi

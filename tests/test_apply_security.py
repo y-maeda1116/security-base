@@ -84,10 +84,20 @@ def test_public_repo_requires_every_setting(tmp_path: Path, change: dict[str, st
     assert '"message"' not in proc.stdout.split("Configuration Summary")[1]
 
 
-@pytest.mark.parametrize(("vuln", "code"), [("204", 0), ("404", 1)])
-def test_private_repo_requires_only_vulnerability_alerts(tmp_path: Path, vuln: str, code: int) -> None:
-    state = {"visibility": "private", "vuln": vuln, "pvr": "error", "scanning": "unavailable", "push": "unavailable"}
-    proc, calls = _run(tmp_path, ALL_ENABLED | state)
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        ({}, 0),
+        ({"scanning": "enabled", "push": "enabled"}, 0),
+        ({"vuln": "404"}, 1),
+        ({"scanning": "disabled"}, 1),  # GHAS があって使えるのに無効
+        ({"push": "unknown"}, 1),
+    ],
+    ids=json.dumps,
+)
+def test_private_repo_tolerates_only_unavailable_features(tmp_path: Path, change: dict[str, str], code: int) -> None:
+    state = {"visibility": "private", "pvr": "error", "scanning": "unavailable", "push": "unavailable"}
+    proc, calls = _run(tmp_path, ALL_ENABLED | state | change)
     assert proc.returncode == code, proc.stdout + proc.stderr
     assert not any("private-vulnerability-reporting" in c for c in calls)
 

@@ -145,11 +145,17 @@ warn_partial_failure() {
       echo ""
       echo "WARNING: script failed after creating ${FULL_REPO}."
       echo "  The repository may be missing security settings (rulesets, Dependabot, secret scanning)."
-      echo "  Apply them manually:"
-      echo "    gh infra apply ${SECURITY_BASE_ROOT}/gh-infra/${OWNER}/ -r ${FULL_REPO} --auto-approve"
-      echo "    ${SCRIPT_DIR}/apply-security.sh ${FULL_REPO}"
+      echo "  Finish the remaining steps manually from ${SECURITY_BASE_ROOT}:"
+      if [[ "$VISIBILITY" == "public" ]]; then
+        echo "    ./gh-infra/sync-repos.sh  # no-op if already registered"
+        echo "    gh infra apply gh-infra/${OWNER}/ -r ${FULL_REPO} --auto-approve"
+      fi
+      echo "    ./scripts/apply-security.sh ${FULL_REPO}"
       echo "    gh api --method PUT repos/${FULL_REPO}/automated-security-fixes --silent"
-      echo "  Then commit gh-infra/ in security-base if it has uncommitted changes."
+      if [[ "$VISIBILITY" == "public" ]]; then
+        echo "  Then get the gh-infra/ registration merged: commit it if it is uncommitted, or push the"
+        echo "  chore/register-${REPO_NAME} branch if it exists, and open a PR."
+      fi
     } >&2
   fi
 }

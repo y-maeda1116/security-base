@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 FAKE_GH = r"""#!/usr/bin/env bash
@@ -17,7 +19,8 @@ printf '%s\n' "$*" >> "$STUB_DIR/calls"
 case "$*" in
   "extension list") echo "gh infra babarot/gh-infra v0" ;;
   "repo view"*) exit 1 ;;
-  "repo list"*) echo new-repo ;;
+  "repo list"*) [ "$FAIL_AT" != register ] || exit 1; echo new-repo ;;
+  "pr create"*) [ "$FAIL_AT" != pr ] || exit 1 ;;
   "infra apply"*) [ "$FAIL_AT" != infra ] || exit 1 ;;
 esac
 """
@@ -86,8 +89,11 @@ def test_missing_security_setting_is_reported_but_registration_completes(tmp_pat
     assert "再実行が必要" in _git(base, "log", "-1", "--format=%B")
 
 
-def test_failure_inside_run_shows_recovery_steps(tmp_path: Path) -> None:
-    proc, _, calls = _run(tmp_path, security_ok=True, fail_at="infra")
+@pytest.mark.parametrize("fail_at", ["register", "infra", "pr"])
+def test_failure_shows_every_recovery_step(tmp_path: Path, fail_at: str) -> None:
+    proc, _, _ = _run(tmp_path, security_ok=True, fail_at=fail_at)
     assert proc.returncode != 0
     assert "WARNING: script failed after creating y-maeda1116/new-repo" in proc.stderr
-    assert "pr create" not in calls
+    for step in ("sync-repos.sh", "gh infra apply", "apply-security.sh", "automated-security-fixes", "chore/register-"):
+        assert step in proc.stderr
+    assert "Done." not in proc.stdout
