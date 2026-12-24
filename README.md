@@ -6,6 +6,7 @@ GitHubリポジトリのセキュリティ設定を共通管理するための�
 他のGo/TypeScript/Pythonリポジトリから呼び出される「信頼の源泉」として機能します。
 
 脆弱性の報告は [SECURITY.md](SECURITY.md) を参照してください。
+設計の考え方は [PRODUCT](docs/PRODUCT.md)・[DESIGN](docs/DESIGN.md)・[脅威モデル](docs/THREAT_MODEL.md) にあります。
 
 ## 構成
 
@@ -31,6 +32,7 @@ security-base/
 ├── gh-infra/                   # リポジトリ設定の宣言管理 (gh-infra)
 │   ├── y-maeda1116/            # repos.yaml (共通) / security-base.yaml (個別)
 │   └── targets.txt             # 管理対象リポジトリ一覧
+├── docs/                       # 原則 (PRODUCT / DESIGN) と脅威モデル (THREAT_MODEL)
 ├── configs/                    # 共通Lint設定
 │   ├── .golangci.yml
 │   └── eslint.config.base.mjs  # ESLint flat config (9+)

@@ -3,6 +3,18 @@
 GitHubリポジトリのセキュリティ設定を共通管理するリポジトリ。
 他のGo/TypeScript/Pythonリポジトリから参照される「信頼の源泉」として機能する。
 
+## 判断の基準
+
+- [docs/PRODUCT.md](docs/PRODUCT.md): 何のためのものか、迷ったときの優先順位
+- [docs/DESIGN.md](docs/DESIGN.md): 作りの決まり。変更やレビューの前に読む
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): 何から守り、何を許容するか。条件つきで許容したことは、条件が満たされている限り指摘しない。満たされていなければ指摘する。直っていない弱点は、公開の PR・issue・コミットに書かず、オーナーに直接伝える
+
+## Claude に任せる範囲
+
+- 聞かずに進めてよい: 調査、手元での検証、ブランチと PR の作成、レビューの指摘の修正
+- 必ず確認を取る: マージ、タグ、`gh infra apply`、リポジトリの設定と鍵の変更、削除、上の 3 つの文書に書いた方針の変更
+- 変更したら verify スキルで確かめ、`/code-review` を通してから報告する
+
 ## 必須ルール
 
 ### GitHub Actions は SHA ピン留め必須
@@ -60,7 +72,7 @@ build(deps): <description>   # Dependabot PR用
 - ワークフロー変更時: SHA ピン留めが正しいか確認
 - `pyproject.toml` 変更時: `uv lock` を実行し `uv.lock` を更新
 - `configs/` 変更時: `tools/sync/config.yaml` の同期対象に含まれているか確認
-- 新しい reusable workflow 追加時: `tools/sync/config.yaml` と `sync-templates.yml` の `paths` に追加
+- 新しい reusable workflow 追加時: 写しは配らず、使う側から SHA 固定で呼ぶ。`tools/sync/config.yaml` の `files` には足さず、配らない理由をコメントに書く
 - 同期対象からファイルを外すとき: `tools/sync/config.yaml` の `delete` に追加 (配布先から削除される)
 
 ## テスト
@@ -78,6 +90,8 @@ cd tools/sync && go test ./...
 ```
 .github/workflows/    # 再利用可能ワークフロー (SHA ピン留め)
 .github/dependabot.yml
+.claude/skills/        # verify (変更を手元で確かめる手順)
+docs/                 # 原則と脅威モデル
 configs/              # golangci-lint / ESLint 共通設定
 scripts/apply-security.sh
 src/                  # Python package
