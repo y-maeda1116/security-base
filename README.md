@@ -331,7 +331,9 @@ main ブランチにマージされた変更のうち同期対象ファイル
   `-src` を省くと main の内容で調べる。`-src` は `-dry-run` なしでは使えない
 - `SECURITY.md` は報告フォームの URL がリポジトリ固有のため同期対象外
 - 認証: repository secret `SYNC_TOKEN` — fine-grained PAT
-  (同期先のテンプレート 5 リポのみ、Contents / Pull requests / Workflows の読み書き権限)
+  (同期先のテンプレート 5 リポのみ、Contents / Pull requests の読み書き権限)。
+  ワークフローは配らないため Workflows の権限は付けない。配布先を足すときも `reusable-*.yml` を
+  `exclude` に入れる (入れないと push が拒否される)
 - PAT の「Regenerate token」を押すと古い値はその場で無効になる。押したら同じ流れで
   `SYNC_TOKEN` を貼り替え、Sync Templates を手動実行して成功を確かめる
   (貼り替え忘れると次の同期で `401 Bad credentials` になる)。設定を変えるだけなら Edit を使う
