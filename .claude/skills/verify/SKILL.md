@@ -71,7 +71,7 @@ cd "$root"
 
 続けて、次の「配布されるもの」の空実行も流す。
 
-### 配布されるもの (`configs/`・`scripts/`・`CODEOWNERS`・`reusable-*.yml`・`tools/sync/`)
+### 配布されるもの (`configs/`・`scripts/`・`CODEOWNERS`・`tools/sync/`)
 
 マージしたら配布先に届く差分を見る。push も PR 作成もしない。
 
@@ -89,14 +89,14 @@ uv run python -c "
 import fnmatch, subprocess, yaml
 srcs = [f['src'] for f in yaml.safe_load(open('tools/sync/config.yaml'))['files']]
 paths = yaml.safe_load(open('.github/workflows/sync-templates.yml'))[True]['push']['paths']
-files = subprocess.check_output(['git', 'ls-files', '-co', '--exclude-standard', 'configs', 'scripts', '.github/workflows/reusable-*.yml'], text=True).split()
+files = subprocess.check_output(['git', 'ls-files', '-co', '--exclude-standard', 'configs', 'scripts'], text=True).split()
 print('変えても同期が動かない:', [s for s in srcs if not any(fnmatch.fnmatch(s, p) for p in paths)])
 print('同期の対象にない:', [f for f in files if f not in srcs])
 "
 ```
 
 - 「変えても同期が動かない」は空になる。出たら `sync-templates.yml` の `paths` に足す
-- 「同期の対象にない」は、わざと外しているもの (`reusable-dependabot-automerge.yml`・`scripts/new-repo.sh`) だけになる。ほかに出たら、`config.yaml` に足すか、外す理由をコメントに書く
+- 「同期の対象にない」は、わざと外しているもの (`scripts/new-repo.sh`) だけになる。ほかに出たら、`config.yaml` に足すか、外す理由をコメントに書く
 - 同期の対象から外したファイルは、`config.yaml` の `delete` に入れたか
 
 ### Python (`pyproject.toml`・`src/`・`tests/`)

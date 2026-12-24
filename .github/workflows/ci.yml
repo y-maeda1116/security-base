@@ -20,7 +20,10 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Set up Python
-        run: uv python install 3.13
+        # 版の既定値は reusable-py-security.yml に書き、ここから読む
+        run: |
+          version=$(yq -e '.on.workflow_call.inputs.python-version.default' .github/workflows/reusable-py-security.yml)
+          uv python install "$version"
 
       - name: Install dependencies
         # --locked: uv.lock が pyproject.toml とずれていたら、黙って更新せず失敗にする
@@ -51,10 +54,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      # 版の既定値は reusable-go-security.yml の 1 か所に書き、ここから読む
+      - name: Read Go version
+        id: go
+        working-directory: .
+        run: |
+          version=$(yq -e '.on.workflow_call.inputs.go-version.default' .github/workflows/reusable-go-security.yml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.27.x
+          go-version: ${{ steps.go.outputs.version }}
           # 1.27.x のようなパッチ範囲指定で、ランナーのツールキャッシュに古い
           # パッチがあればそれを使ってしまうのを防ぐ (reusable-go-security と同様)。
           check-latest: true

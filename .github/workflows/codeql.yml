@@ -36,13 +36,21 @@ jobs:
         with:
           persist-credentials: false
 
+      # 版の既定値は reusable-go-security.yml の 1 か所に書き、ここから読む
+      - name: Read Go version
+        if: matrix.language == 'go'
+        id: go
+        run: |
+          version=$(yq -e '.on.workflow_call.inputs.go-version.default' .github/workflows/reusable-go-security.yml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # ルートに go.mod はなく、Goモジュールは tools/sync 配下のみ。
-      # ランナー既定のGoに依らず、reusable-go-security と同じ 1.27.x を明示セットアップする。
+      # ランナー既定のGoに依らず、reusable-go-security と同じ版を明示セットアップする。
       - name: Set up Go
         if: matrix.language == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.27.x
+          go-version: ${{ steps.go.outputs.version }}
           check-latest: true
           cache-dependency-path: tools/sync/go.sum
 

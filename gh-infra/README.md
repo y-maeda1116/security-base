@@ -20,14 +20,16 @@ gh-infra/
 ## 前提条件
 
 - [GitHub CLI](https://cli.github.com/) インストール済み
-- gh-infra 拡張 v0.23.0:
+- gh-infra 拡張 (版は `.github/workflows/gh-infra-plan.yml` の `--pin` の 1 か所に書き、そこから読む):
 
 ```bash
-gh extension install babarot/gh-infra --pin v0.23.0
+# リポジトリルートで実行する (版を読めなければ、最新版を入れずに止まる)
+version=$(sed -n 's/.*gh-infra --pin //p' .github/workflows/gh-infra-plan.yml)
+gh extension install babarot/gh-infra --pin "${version:?版を読めませんでした}"
 ```
 
 Dependabot は gh-infra 拡張を監視できないため、更新は plan ジョブのログや
-手動確認で気付く運用 (バージョン固定のため、更新時はこの README とワークフローのタグを更新する)。
+手動確認で気付く運用 (バージョン固定のため、更新時はワークフローのタグを変え、手元でも入れ直す)。
 
 ## 運用コマンド (リポジトリルートから)
 

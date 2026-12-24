@@ -7,12 +7,6 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/reusable-go-security.yml'
-      - '.github/workflows/reusable-py-security.yml'
-      - '.github/workflows/reusable-ts-security.yml'
-      - '.github/workflows/reusable-rust-security.yml'
-      - '.github/workflows/reusable-secret-scan.yml'
-      - '.github/workflows/reusable-workflow-lint.yml'
       - 'configs/**'
       - 'scripts/**'
       - '.github/CODEOWNERS'
@@ -46,10 +40,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      # 版の既定値は reusable-go-security.yml の 1 か所に書き、ここから読む
+      - name: Read Go version
+        id: go
+        run: |
+          version=$(yq -e '.on.workflow_call.inputs.go-version.default' .github/workflows/reusable-go-security.yml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: 1.27.x
+          go-version: ${{ steps.go.outputs.version }}
           # 1.27.x のようなパッチ範囲指定で、ランナーのツールキャッシュに古い
           # パッチがあればそれを使ってしまうのを防ぐ (reusable-go-security と同様)。
           check-latest: true
