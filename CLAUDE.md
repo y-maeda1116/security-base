@@ -7,7 +7,7 @@ GitHubリポジトリのセキュリティ設定を共通管理するリポジ�
 
 - [docs/PRODUCT.md](docs/PRODUCT.md): 何のためのものか、迷ったときの優先順位
 - [docs/DESIGN.md](docs/DESIGN.md): 作りの決まり。変更やレビューの前に読む
-- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): 何から守り、何を許容するか。許容すると決めたことは、指摘や対策の対象にしない
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): 何から守り、何を許容するか。条件つきで許容したことは、条件が満たされている限り指摘しない。満たされていなければ指摘する
 
 ## Claude に任せる範囲
 
@@ -72,7 +72,7 @@ build(deps): <description>   # Dependabot PR用
 - ワークフロー変更時: SHA ピン留めが正しいか確認
 - `pyproject.toml` 変更時: `uv lock` を実行し `uv.lock` を更新
 - `configs/` 変更時: `tools/sync/config.yaml` の同期対象に含まれているか確認
-- 新しい reusable workflow 追加時: `tools/sync/config.yaml` と `sync-templates.yml` の `paths` に追加
+- 新しい reusable workflow 追加時: 写しは配らず、使う側から SHA 固定で呼ぶ。`tools/sync/config.yaml` の `files` には足さず、配らない理由をコメントに書く
 - 同期対象からファイルを外すとき: `tools/sync/config.yaml` の `delete` に追加 (配布先から削除される)
 
 ## テスト
