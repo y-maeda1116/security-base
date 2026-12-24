@@ -48,8 +48,8 @@ echo "=== Validating ==="
 if gh infra validate gh-infra/y-maeda1116/; then
   echo ""
   echo "Added $(echo "$new_repos" | wc -l | tr -d ' ') repo(s). Next steps:"
-  echo "  gh infra plan y-maeda1116/"
-  echo "  gh infra apply y-maeda1116/"
+  echo "  gh infra plan gh-infra/y-maeda1116/"
+  echo "  gh infra apply gh-infra/y-maeda1116/"
 else
   echo "Validation failed. Reverting changes ..."
   git checkout -- "$REPOS_YAML" "$TARGETS_TXT"

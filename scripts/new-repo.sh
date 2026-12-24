@@ -119,11 +119,13 @@ fi
 # gh-infra 登録は security-base のローカルリポジトリを書き換えるため、
 # 現在 main にいて gh-infra/ に未コミット変更がないことを要求する
 if [[ "$VISIBILITY" == "public" ]]; then
+  # --dry-run は何も書き換えないため、作業ブランチでも試せるよう警告だけにする
+  require() { if $DRY_RUN; then echo "Warning: $1" >&2; else die "$1"; fi; }
   current_branch="$(git -C "$SECURITY_BASE_ROOT" branch --show-current)"
   [[ "$current_branch" == "main" ]] \
-    || die "security-base local repo must be on 'main' (current: ${current_branch})."
+    || require "security-base local repo must be on 'main' (current: ${current_branch})."
   [[ -z "$(git -C "$SECURITY_BASE_ROOT" status --porcelain -- gh-infra/)" ]] \
-    || die "security-base has uncommitted changes under gh-infra/. Commit or revert them first."
+    || require "security-base has uncommitted changes under gh-infra/. Commit or revert them first."
 fi
 
 run() {
