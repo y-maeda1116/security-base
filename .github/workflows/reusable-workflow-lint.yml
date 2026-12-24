@@ -36,7 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           # 一覧の取得に失敗したらここで止まる (set -e)
-          files=$(git -c core.quotepath=off ls-files -- \
+          # -co --exclude-standard: 手元で動かしたとき、まだ git add していないファイルも見る
+          files=$(git -c core.quotepath=off ls-files -co --exclude-standard -- \
             '.github/workflows/*.yml' '.github/workflows/*.yaml' \
             'action.yml' 'action.yaml' '**/action.yml' '**/action.yaml')
           if [ -z "$files" ]; then
@@ -44,20 +45,41 @@ jobs:
             exit 1
           fi
           # 書き方の違い ({ } の中・引用符・アンカーなど) で漏れないよう、YAML として読んで
-          # uses のキーをすべて調べる。ruby はランナーに入っているもので、YAML は標準ライブラリ。
+          # uses のキーを調べる。ruby はランナーに入っているもので、YAML は標準ライブラリ。
           # 無いとき・読めないファイルがあるときは失敗で終わる
           mapfile -t paths <<<"$files"
           LC_ALL=C.UTF-8 ruby - "${paths[@]}" <<'RUBY'
           require "psych"
 
-          def uses_values(node, found = [])
+          # 名前を自由に付けられる場所。Action を呼ぶ uses は、この直下には現れない
+          FREE_NAMES = [
+            %w[on * inputs], %w[on * outputs], %w[on * secrets], %w[inputs], %w[outputs], %w[env],
+            %w[jobs], %w[jobs * env], %w[jobs * outputs], %w[jobs * with], %w[jobs * secrets],
+            %w[jobs * services], %w[jobs * services * env], %w[jobs * container env],
+            %w[jobs * strategy matrix], %w[jobs * strategy matrix * *],
+            %w[jobs * steps * env], %w[jobs * steps * with], %w[runs env], %w[runs steps * env], %w[runs steps * with],
+          ].freeze
+
+          def free_names?(path)
+            FREE_NAMES.any? { |f| f.size == path.size && f.zip(path).all? { |a, b| a == "*" || a == b } }
+          end
+
+          # path は、ファイルの先頭からのキーの並び (リストの要素は "*")。
+          # アンカーの付いた値は、エイリアスで別の場所にも置けるため、名前が自由な場所として扱わない
+          def uses_values(node, path = [], anchored = false, found = [])
+            anchored ||= node.respond_to?(:anchor) && !node.anchor.nil?
             if node.is_a?(Psych::Nodes::Mapping)
               node.children.each_slice(2) do |key, value|
                 # キーがエイリアスだと名前が分からないため、uses とみなして調べる
-                found << value if !key.is_a?(Psych::Nodes::Scalar) || key.value == "uses"
+                name = key.is_a?(Psych::Nodes::Scalar) ? key.value : nil
+                found << value if name.nil? || (name == "uses" && (anchored || !free_names?(path)))
+                uses_values(key, path + [nil], anchored, found)
+                uses_values(value, path + [name], anchored, found)
               end
+            else
+              step = node.is_a?(Psych::Nodes::Sequence) ? ["*"] : []
+              (node.children || []).each { |child| uses_values(child, path + step, anchored, found) }
             end
-            (node.children || []).each { |child| uses_values(child, found) }
             found
           end
 

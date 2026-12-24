@@ -13,6 +13,7 @@ import (
 type TargetResult struct {
 	Target  Target
 	Skipped bool
+	OpenPR  bool // 前の同期 PR が開いているため、今回の変更を届けていない
 	PRURL   string
 	Diff    string // dry-run のときだけ入る、配布先に届く差分
 	Error   error
@@ -68,7 +69,7 @@ func (s *Syncer) SyncAll(ctx context.Context) []TargetResult {
 		srcDir, err = os.MkdirTemp("", "sync-src-")
 		if err != nil {
 			for i := range results {
-				results[i] = TargetResult{Error: fmt.Errorf("create temp dir: %w", err)}
+				results[i] = TargetResult{Target: s.config.Targets[i], Error: fmt.Errorf("create temp dir: %w", err)}
 			}
 			return results
 		}
@@ -78,7 +79,7 @@ func (s *Syncer) SyncAll(ctx context.Context) []TargetResult {
 		if err := s.git.Clone(sourceURL, srcDir); err != nil {
 			_ = os.RemoveAll(srcDir) //nolint:errcheck // クリーンアップ失敗は復旧不能
 			for i := range results {
-				results[i] = TargetResult{Error: fmt.Errorf("clone source: %w", err)}
+				results[i] = TargetResult{Target: s.config.Targets[i], Error: fmt.Errorf("clone source: %w", err)}
 			}
 			return results
 		}
@@ -87,7 +88,7 @@ func (s *Syncer) SyncAll(ctx context.Context) []TargetResult {
 		if err := s.git.Checkout(srcDir, s.config.Source.Branch); err != nil {
 			_ = os.RemoveAll(srcDir) //nolint:errcheck // クリーンアップ失敗は復旧不能
 			for i := range results {
-				results[i] = TargetResult{Error: fmt.Errorf("checkout source branch %s: %w", s.config.Source.Branch, err)}
+				results[i] = TargetResult{Target: s.config.Targets[i], Error: fmt.Errorf("checkout source branch %s: %w", s.config.Source.Branch, err)}
 			}
 			return results
 		}
@@ -135,6 +136,7 @@ func (s *Syncer) syncTarget(ctx context.Context, target Target, srcDir string) T
 		}
 		if hasPR {
 			result.Skipped = true
+			result.OpenPR = true
 			return result
 		}
 	}

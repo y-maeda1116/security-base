@@ -100,6 +100,41 @@ def test_pin_check_covers_every_action_file(tmp_path: Path, path: str) -> None:
     assert f"file={path},line=1" in proc.stdout
 
 
+@pytest.mark.parametrize(
+    ("body", "ok"),
+    [
+        # 名前を自由に付けられる場所の uses は、Action の指定ではない
+        ("on:\n  workflow_call:\n    inputs:\n      uses: {type: string}\n", True),
+        ("on:\n  workflow_call:\n    secrets:\n      uses: {required: true}\n", True),
+        ("env: {uses: x}\n", True),
+        ("jobs: {a: {env: {uses: x}, outputs: {uses: x}}}\n", True),
+        ("jobs: {a: {with: {uses: x}, secrets: {uses: x}}}\n", True),
+        ("jobs: {a: {strategy: {matrix: {uses: [x], include: [{uses: x}]}}}}\n", True),
+        ("jobs: {a: {container: {env: {uses: x}}, services: {uses: {env: {uses: x}}}}}\n", True),
+        ("jobs: {a: {steps: [{env: {uses: x}, with: {uses: x}}]}}\n", True),
+        ("jobs: {uses: {steps: [{run: x}]}}\n", True),
+        ("jobs: {uses: {steps: [{uses: a/b@v4}]}}\n", False),
+        ("jobs: {a: {uses: a/b/.github/workflows/x.yml@v4}}\n", False),
+        ("jobs: {env: {uses: a/b/.github/workflows/x.yml@v4}}\n", False),
+        ("jobs: {with: {steps: [{uses: a/b@v4}]}}\n", False),
+        ("jobs: {a: {steps: [{env: {uses: x}, uses: a/b@v4}]}}\n", False),
+        ("runs: {steps: [{with: {uses: x}, uses: a/b@v4}]}\n", False),
+        # アンカーを付けた値は、エイリアスで step としても使える
+        ("env: &x {uses: a/b@v4}\njobs: {a: {steps: [*x]}}\n", False),
+        ("jobs: {a: {strategy: {matrix: &x {include: [{uses: a/b@v4}]}}}}\n", False),
+    ],
+)
+def test_pin_check_looks_only_where_actions_are_called(tmp_path: Path, body: str, ok: bool) -> None:
+    proc = _pin(tmp_path, {".github/workflows/x.yml": body})
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+def test_pin_check_covers_files_not_added_yet(tmp_path: Path) -> None:
+    _pin(tmp_path, {".github/workflows/x.yml": f"- uses: a/b@{SHA}\n"})
+    (tmp_path / ".github" / "workflows" / "new.yml").write_text("- uses: a/b@v4\n")
+    assert _bash(PIN, tmp_path).returncode == 1
+
+
 def test_pin_check_fails_when_there_is_nothing_to_check(tmp_path: Path) -> None:
     assert _pin(tmp_path, {"README.md": "x"}).returncode != 0
 
@@ -183,6 +218,57 @@ def test_bandit_reads_exclusions_from_pyproject(tmp_path: Path, exclude: str, ok
     (tmp_path / "pyproject.toml").write_text(f"[tool.bandit]\n{exclude}\n")
     proc = _bandit(tmp_path, "src")
     assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("config", "body", "ok"),
+    [
+        (None, FINDING, False),
+        (None, "x = 1\n", True),
+        ("", FINDING, False),
+        ("", "x = 1\n", True),
+        ('skips = ["B101"]\n[tool.other]\ninclude = ["*.py"]', FINDING, False),
+        ('skips = ["B307"]', FINDING, True),
+        ('exclude_dirs = ["b.pyw"]', FINDING, True),
+        ('include = ["*.py"]', FINDING, True),  # 使う側が決めた対象には従う
+    ],
+)
+def test_bandit_does_not_silently_drop_pyw(tmp_path: Path, config: str | None, body: str, ok: bool) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("x = 1\n")
+    (tmp_path / "src" / "b.pyw").write_text(body)
+    if config is not None:
+        (tmp_path / "pyproject.toml").write_text(f"[tool.bandit]\n{config}\n")
+    proc = _bandit(tmp_path, "src")
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+def test_bandit_exclusion_with_non_ascii_name(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("x = 1\n")
+    (tmp_path / "src" / "日本😀.py").write_text(FINDING)
+    (tmp_path / "pyproject.toml").write_text('[tool.bandit]\nexclude_dirs = ["日本😀.py"]\n', encoding="utf-8")
+    proc = _bandit(tmp_path, "src")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+# ---------------------------------------------------------------- TypeScript
+
+
+@pytest.mark.parametrize(("name", "ok"), [("npm", True), ("yarn", True), ("yran", False), ("pnpm", False), ("", False)])
+def test_package_manager_typo_fails(tmp_path: Path, name: str, ok: bool) -> None:
+    script = _step("reusable-ts-security.yml", "ts-security", "Validate package-manager")["run"]
+    assert (_bash(script, tmp_path, PACKAGE_MANAGER=name).returncode == 0) == ok
+
+
+@pytest.mark.parametrize(
+    ("yarn_code", "ok"),
+    [(0, True), (2, True), (4, True), (7, True), (8, False), (10, False), (16, False), (1, False), (127, False)],
+)
+def test_yarn_audit_fails_only_for_high_or_unknown(tmp_path: Path, yarn_code: int, ok: bool) -> None:
+    script = _step("reusable-ts-security.yml", "ts-security", "Run npm audit")["run"]
+    proc = _bash(f"yarn() {{ return {yarn_code}; }}\n{script}", tmp_path, PACKAGE_MANAGER="yarn")
+    assert (proc.returncode == 0) == ok
 
 
 # ---------------------------------------------------------------- 式で決まるもの
