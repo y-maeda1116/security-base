@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -269,6 +270,106 @@ def test_yarn_audit_fails_only_for_high_or_unknown(tmp_path: Path, yarn_code: in
     script = _step("reusable-ts-security.yml", "ts-security", "Run npm audit")["run"]
     proc = _bash(f"yarn() {{ return {yarn_code}; }}\n{script}", tmp_path, PACKAGE_MANAGER="yarn")
     assert (proc.returncode == 0) == ok
+
+
+ESLINT = _step("reusable-ts-security.yml", "ts-security", "Run ESLint security check")["run"]
+# 本物の代わりに、結果とファイルごとの設定をテストから渡す
+ESLINT_STUB = """
+import { readFileSync } from "node:fs";
+import path from "node:path";
+const configs = JSON.parse(readFileSync("configs.json", "utf8"));
+export class ESLint {
+  constructor({ baseConfig = [] }) {
+    // 本物は、末尾が /* の files を「当てはまった」と数えない
+    this.all = baseConfig.some((c) => c.files.some((f) => !f.endsWith("/*")));
+  }
+  async loadFormatter() { return { format: (results) => `FORMATTED ${results.length}` }; }
+  async calculateConfigForFile(file) {
+    const config = configs[path.basename(file)];
+    if (config === "ignored" || (config === "unmatched" && !this.all)) return undefined;
+    return { rules: config === "unmatched" ? {} : config };
+  }
+  // 本物と同じく、どの files にも当てはまらないファイルも true になる
+  async isPathIgnored(file) { return (await this.calculateConfigForFile(file)) === undefined; }
+}
+"""
+ON = {"security/detect-eval-with-expression": [2]}
+
+
+def _eslint(
+    repo: Path, configs: dict[str, Any], code: int = 0, manager: str = "npm", unlinted: str = "", target: str = "."
+) -> subprocess.CompletedProcess[str]:
+    module = repo / "node_modules" / "eslint"
+    module.mkdir(parents=True)
+    (module / "package.json").write_text('{"name": "eslint", "type": "module", "exports": "./index.js"}')
+    (module / "index.js").write_text(ESLINT_STUB, encoding="utf-8")
+    (repo / "configs.json").write_text(json.dumps(configs), encoding="utf-8")
+    (repo / "results.json").write_text(json.dumps([{"filePath": str(repo / n)} for n in configs if n != unlinted]))
+    for name in configs:
+        (repo / name).touch()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607
+    subprocess.run(["git", "add", "--", *configs, "configs.json"], cwd=repo, check=True)  # noqa: S603, S607
+    run = f'cp results.json "$RUNNER_TEMP/eslint.json"; return {code}'
+    script = f"npx() {{ {run}; }}\nyarn() {{ {run}; }}\n{ESLINT}"
+    temp = repo / "tmp"
+    temp.mkdir()
+    return _bash(script, repo, PACKAGE_MANAGER=manager, ESLINT_CONFIG="", ESLINT_TARGET=target, RUNNER_TEMP=str(temp))
+
+
+@pytest.mark.parametrize(
+    ("configs", "ok"),
+    [
+        ({"a.ts": ON, "b.mjs": ON}, True),
+        ({"a.ts": {"security/detect-new-buffer": ["warn"]}}, True),
+        ({"a.ts": ON, "data.json": {}}, True),
+        ({"a.ts": ON, "skip.js": "ignored"}, True),
+        ({"a.ts": {"no-eval": [2]}}, False),
+        ({"a.ts": {"security/detect-new-buffer": [0]}}, False),
+        ({"a.ts": {"security/detect-new-buffer": "off"}}, False),
+        ({"a.ts": ON, "b.tsx": {}}, False),
+        ({"skip.js": "ignored"}, False),
+        ({"data.json": {}}, False),
+        ({}, False),
+    ],
+)
+@pytest.mark.parametrize("manager", ["npm", "yarn"])
+def test_eslint_requires_security_rules_on_every_file(
+    tmp_path: Path, configs: dict[str, Any], ok: bool, manager: str
+) -> None:
+    proc = _eslint(tmp_path, configs, manager=manager)
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+    assert f"FORMATTED {len(configs)}" in proc.stdout
+
+
+@pytest.mark.parametrize(("config", "ok"), [(ON, False), ("unmatched", False), ("ignored", True)])
+def test_eslint_fails_when_a_tracked_file_was_not_linted(tmp_path: Path, config: Any, ok: bool) -> None:
+    proc = _eslint(tmp_path, {"eslint.config.js": ON, "a.ts": config}, unlinted="a.ts")
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("target", "ok"),
+    [
+        ("eslint.config.js", True),
+        ("*.js", True),
+        ("eslint.config.js a.ts", False),
+        ("eslint.config.js\na.ts\n", False),
+        ("*.{js,ts}", False),
+        ("typo/", False),
+        ("", False),
+    ],
+)
+def test_eslint_target_never_hides_an_unlinted_file(tmp_path: Path, target: str, ok: bool) -> None:
+    configs = {"eslint.config.js": ON, "a.ts": "unmatched"}
+    proc = _eslint(tmp_path, configs, unlinted="a.ts", target=target)
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("code", [1, 2, 127])
+def test_eslint_failure_is_kept(tmp_path: Path, code: int) -> None:
+    proc = _eslint(tmp_path, {"a.ts": ON}, code=code)
+    assert proc.returncode == code
+    assert ("FORMATTED" in proc.stdout) == (code == 1)  # 指摘は画面に出す
 
 
 # ---------------------------------------------------------------- 式で決まるもの

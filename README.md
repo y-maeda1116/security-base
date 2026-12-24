@@ -196,6 +196,25 @@ jobs:
 ESLint は flat config (ESLint 9+) 前提です。リポの `eslint.config.js` で
 `configs/eslint.config.base.mjs` を読み込んでください (下記「共通設定ファイルの使い方」参照)。
 
+`eslint-target` の中に、`eslint-plugin-security` のルールが有効でない JavaScript / TypeScript の
+ファイルが 1 つでもあれば、失敗します。`ignores` に入れたファイルは数えません。
+
+#### eslint-plugin-security のルールが効いていないと出たら
+
+1. `configs/eslint.config.base.mjs` がなければ、このリポジトリから同じ場所に写します
+   (テンプレートリポには同期で届きます)
+2. 下記「共通設定ファイルの使い方」の「TypeScript (ESLint)」のとおりにパッケージを入れ、
+   `eslint.config.js` の配列の先頭に `...securityBase` を足します
+3. `npx eslint .` で、新しく出た指摘を直します
+
+それでも残るときは、次を確かめます。
+
+- `files` で範囲を絞っていると、その外のファイルにはルールが効きません。範囲を広げるか、
+  検査しないファイルを `ignores` に入れます
+- `.ts` / `.tsx` は、`typescript-eslint` の設定など、`files` で対象にする設定がないと検査されません
+- 共通設定を使わず `security.configs.recommended` だけを読み込んでも、この検査は通ります。
+  ただし指摘はすべて警告になり、見つかっても失敗しません
+
 ### シークレットスキャン
 
 ```yaml
