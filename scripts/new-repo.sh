@@ -197,7 +197,21 @@ SECURITY_OK=true
 run "${SCRIPT_DIR}/apply-security.sh" "$FULL_REPO" || SECURITY_OK=false
 # apply-security.sh は ステップ3 の GitHub 側設定を即時有効化するため
 # Dependabot の自動セキュリティ修正もここで有効化する
-run gh api --method PUT "repos/${FULL_REPO}/automated-security-fixes" --silent || SECURITY_OK=false
+# 成否は、要求が通ったかではなく、読み直した設定で決める (変更の直後は古い値が返ることがある)
+enable_security_fixes() {
+  gh api --method PUT "repos/${FULL_REPO}/automated-security-fixes" --silent || echo "  Request failed."
+  for _ in 1 2 3; do
+    [[ "$(gh api "repos/${FULL_REPO}/automated-security-fixes" --jq .enabled 2>/dev/null)" == "true" ]] && return 0
+    sleep "${VERIFY_INTERVAL:-2}"
+  done
+  echo "  Automated security fixes: NOT ENABLED"
+  return 1
+}
+if $DRY_RUN; then
+  echo "[dry-run] gh api --method PUT repos/${FULL_REPO}/automated-security-fixes --silent"
+else
+  enable_security_fixes || SECURITY_OK=false
+fi
 
 if $SECURITY_OK; then
   SECURITY_COMMIT_NOTE="apply-security.sh で脆弱性系設定を有効化済み。"

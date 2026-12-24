@@ -1,7 +1,7 @@
 name: GH Infra Plan
 
 # 週次で gh-infra の宣言状態 (gh-infra/y-maeda1116/) と GitHub 実状態の
-# ドリフトを検出する。成功しなければissueを起票し、次回成功時に自動で閉じる。
+# ドリフトと、未登録の公開リポジトリを検出する。成功しなければissueを起票し、次回成功時に自動で閉じる。
 # トークンは読み取り専用 fine-grained PAT (GH_INFRA_TOKEN)。
 
 on:
@@ -49,9 +49,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_INFRA_TOKEN }}
         run: gh infra plan gh-infra/y-maeda1116/ --detailed-exitcode
 
+  # gh infra plan は、gh-infra/ に書いたリポジトリしか見ない。登録漏れはここで見つける
+  registration:
+    name: Registration check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # 公開リポジトリの一覧を読むだけなので、GH_INFRA_TOKEN は使わない
+      - name: Compare registered repositories with GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./gh-infra/sync-repos.sh --check
+
   notify-on-failure:
     name: Open issue on failure
-    needs: [plan]
+    needs: [plan, registration]
     # 取り消しやスキップも「確かめられなかった」なので知らせる
     if: ${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) }}
     runs-on: ubuntu-latest
@@ -63,19 +79,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PLAN_RESULT: ${{ needs.plan.result }}
+          REGISTRATION_RESULT: ${{ needs.registration.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           LABEL="gh-infra-drift"
           gh label create "$LABEL" --description "gh-infra drift check failed" --color D73A4A 2>/dev/null || true
           EXISTING=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
-          BODY="gh infra plan reported differences, failed, or did not finish.
+          BODY="Repository settings or registration differ from gh-infra/, or a check did not finish.
 
           Results:
-          - plan: ${PLAN_RESULT}
+          - plan:         ${PLAN_RESULT}
+          - registration: ${REGISTRATION_RESULT}
 
           Check the run log for the diff: ${RUN_URL}
           Either update gh-infra/y-maeda1116/ or import the GitHub-side change.
+          For unregistered repositories, run ./gh-infra/sync-repos.sh.
           The next green scheduled run will close this issue."
           if [ -z "$EXISTING" ]; then
             gh issue create --title "Repository settings drift detected (gh-infra)" --label "$LABEL" --body "$BODY"
@@ -87,7 +106,7 @@ jobs:
 
   close-on-success:
     name: Close resolved issue on success
-    needs: [plan]
+    needs: [plan, registration]
     # if を書かない: needs がすべて成功したときだけ動く
     runs-on: ubuntu-latest
     permissions:
@@ -101,6 +120,6 @@ jobs:
           set -euo pipefail
           LABEL="gh-infra-drift"
           for num in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
-            gh issue comment "$num" --body "gh infra plan is green. Closing."
+            gh issue comment "$num" --body "gh infra plan and the registration check are green. Closing."
             gh issue close "$num"
           done

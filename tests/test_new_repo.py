@@ -21,6 +21,7 @@ case "$*" in
   "repo view"*) exit 1 ;;
   "repo list"*) [ "$FAIL_AT" != register ] || exit 1; echo new-repo ;;
   "pr create"*) [ "$FAIL_AT" != pr ] || exit 1 ;;
+  *"automated-security-fixes --jq .enabled") [ "$FAIL_AT" != fixes ] && echo true || echo false ;;
   "infra apply"*) [ "$FAIL_AT" != infra ] || exit 1 ;;
 esac
 """
@@ -63,6 +64,7 @@ def _run(
             "HOME": str(tmp_path),
             "STUB_DIR": str(stub),
             "FAIL_AT": fail_at,
+            "VERIFY_INTERVAL": "0",
             **identity,
         },
         capture_output=True,
@@ -93,6 +95,14 @@ def test_missing_security_setting_is_reported_but_registration_completes(tmp_pat
     # 適用できていないものを、適用済みと書かない
     assert "- [ ] **脆弱性系の設定に漏れがある**" in calls
     assert "再実行が必要" in _git(base, "log", "-1", "--format=%B")
+
+
+def test_security_fixes_are_judged_by_the_actual_setting(tmp_path: Path) -> None:
+    # 有効化の要求は通るが、読み直すと無効のまま
+    proc, _, calls = _run(tmp_path, security_ok=True, fail_at="fixes")
+    assert proc.returncode == 1
+    assert "- [ ] **脆弱性系の設定に漏れがある**" in calls
+    assert "pr create" in calls
 
 
 def test_gh_infra_is_found_in_a_long_extension_list(tmp_path: Path) -> None:
