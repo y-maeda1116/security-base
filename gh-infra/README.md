@@ -74,6 +74,7 @@ classic branch protection ではなく **rulesets** で管理する
 
 `.github/workflows/gh-infra-plan.yml` が週次で `gh infra plan --detailed-exitcode` を実行し、
 宣言状態と GitHub 実状態のドリフトを issue で検知する。
+未登録の公開リポジトリも `sync-repos.sh --check` で見つける (手元でも実行できる。何も書き換えない)。
 認証は読み取り専用 fine-grained PAT (repository secret `GH_INFRA_TOKEN`)。
 
 注意: private リポジトリは GitHub Free で rulesets が使えない

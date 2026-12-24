@@ -143,6 +143,7 @@ jobs:
       python-version: "3.13"
 ```
 
+`uv.lock` をコミットしておきます。無いか、`pyproject.toml` とずれていると失敗します。
 bandit の除外などは、リポジトリの `pyproject.toml` の `[tool.bandit]` に書きます (Python 3.10 以前では、
 dev の依存を `bandit[toml]` にします)。`exclude_dirs` は
 パスの部分一致なので、広く外しすぎないようにします。検査する Python の
@@ -382,7 +383,7 @@ gh infra apply gh-infra/y-maeda1116/   # 適用 (ローカル実行のみ)
 | `bot` | template-scheduled-bot | GitHub Actions で定期実行する bot |
 
 - ドリフト検出: `GH Infra Plan` ワークフローが週次で `gh infra plan --detailed-exitcode` を実行し、
-  差分があれば issue を起票 (解消で自動クローズ)
+  差分か、未登録の公開リポジトリがあれば issue を起票 (解消で自動クローズ)
 - 認証: repository secret `GH_INFRA_TOKEN` — 読み取り専用 fine-grained PAT
   (Administration: read)
 - 適用 (`gh infra apply`) はローカル実行のみ。CI に書き込み権限のトークンは置かない
@@ -393,6 +394,9 @@ gh infra apply gh-infra/y-maeda1116/   # 適用 (ローカル実行のみ)
 ```bash
 # gh 認証済みの場合は GITHUB_TOKEN は省略可能
 ./scripts/apply-security.sh y-maeda1116/your-repo
+
+# 何も変えずに、今の設定だけを見る (必須の設定に漏れがあれば 1 で終わる)
+./scripts/apply-security.sh --dry-run y-maeda1116/your-repo
 ```
 
 適用される設定:

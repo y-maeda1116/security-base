@@ -35,7 +35,8 @@ jobs:
         run: uv python install "$PYTHON_VERSION"
 
       - name: Install dependencies
-        run: uv sync --group dev
+        # --locked: uv.lock が pyproject.toml とずれていたら、黙って更新せず失敗にする
+        run: uv sync --group dev --locked
 
       - name: Run pip-audit
         run: uv run pip-audit

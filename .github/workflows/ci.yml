@@ -23,7 +23,8 @@ jobs:
         run: uv python install 3.13
 
       - name: Install dependencies
-        run: uv sync --group dev
+        # --locked: uv.lock が pyproject.toml とずれていたら、黙って更新せず失敗にする
+        run: uv sync --group dev --locked
 
       - name: Run Ruff (lint)
         run: uv run ruff check .
