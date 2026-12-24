@@ -3,6 +3,18 @@
 GitHubリポジトリのセキュリティ設定を共通管理するリポジトリ。
 他のGo/TypeScript/Pythonリポジトリから参照される「信頼の源泉」として機能する。
 
+## 判断の基準
+
+- [docs/PRODUCT.md](docs/PRODUCT.md): 何のためのものか、迷ったときの優先順位
+- [docs/DESIGN.md](docs/DESIGN.md): 作りの決まり。変更やレビューの前に読む
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): 何から守り、何を許容するか。許容すると決めたことは、指摘や対策の対象にしない
+
+## Claude に任せる範囲
+
+- 聞かずに進めてよい: 調査、手元での検証、ブランチと PR の作成、レビューの指摘の修正
+- 必ず確認を取る: マージ、タグ、`gh infra apply`、リポジトリの設定と鍵の変更、削除、上の 3 つの文書に書いた方針の変更
+- 変更したら verify スキルで確かめ、`/code-review` を通してから報告する
+
 ## 必須ルール
 
 ### GitHub Actions は SHA ピン留め必須
@@ -78,6 +90,8 @@ cd tools/sync && go test ./...
 ```
 .github/workflows/    # 再利用可能ワークフロー (SHA ピン留め)
 .github/dependabot.yml
+.claude/skills/        # verify (変更を手元で確かめる手順)
+docs/                 # 原則と脅威モデル
 configs/              # golangci-lint / ESLint 共通設定
 scripts/apply-security.sh
 src/                  # Python package
