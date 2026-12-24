@@ -7,7 +7,7 @@ GitHubリポジトリのセキュリティ設定を共通管理するリポジ�
 
 - [docs/PRODUCT.md](docs/PRODUCT.md): 何のためのものか、迷ったときの優先順位
 - [docs/DESIGN.md](docs/DESIGN.md): 作りの決まり。変更やレビューの前に読む
-- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): 何から守り、何を許容するか。条件つきで許容したことは、条件が満たされている限り指摘しない。満たされていなければ指摘する
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): 何から守り、何を許容するか。条件つきで許容したことは、条件が満たされている限り指摘しない。満たされていなければ指摘する。直っていない弱点は、公開の PR・issue・コミットに書かず、オーナーに直接伝える
 
 ## Claude に任せる範囲
 
