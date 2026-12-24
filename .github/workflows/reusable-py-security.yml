@@ -45,10 +45,29 @@ jobs:
         env:
           BANDIT_TARGET: ${{ inputs.bandit-target }}
         run: |
-          # 除外などの設定は [tool.bandit] から読む (-c で渡さないと bandit は読まない)
+          # 除外などの設定は [tool.bandit] から読む (-c で渡さないと bandit は読まない)。
+          # bandit は、設定を渡すと既定で *.py しか見なくなり、*.pyw が黙って外れる。
+          # include が書かれていなければ、設定なしのときと同じ対象を足して渡す
           config=()
           if [ -f pyproject.toml ] && grep -q '^\[tool\.bandit' pyproject.toml; then
-            config=(-c pyproject.toml)
+            bandit_config="$RUNNER_TEMP/bandit.yaml"
+            rm -f "$bandit_config"
+            uv run python - "$bandit_config" <<'PYTHON'
+          import json, sys
+          try:
+              import tomllib
+          except ModuleNotFoundError:  # Python 3.10 以前。bandit[toml] が入れる
+              import tomli as tomllib
+          with open("pyproject.toml", "rb") as f:
+              config = tomllib.load(f).get("tool", {}).get("bandit")
+          if config is not None:
+              config.setdefault("include", ["*.py", "*.pyw"])
+              with open(sys.argv[1], "w", encoding="utf-8") as f:
+                  json.dump(config, f, ensure_ascii=False)  # JSON は YAML としても読める
+          PYTHON
+            if [ -f "$bandit_config" ]; then
+              config=(-c "$bandit_config")
+            fi
           fi
           report="$RUNNER_TEMP/bandit.txt"
           status=0

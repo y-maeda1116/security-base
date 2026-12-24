@@ -32,6 +32,16 @@ jobs:
     name: TypeScript Security Check
     runs-on: ubuntu-latest
     steps:
+      # 誤記のまま npm として動くのを防ぐ
+      - name: Validate package-manager
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: |
+          case "$PACKAGE_MANAGER" in
+            npm|yarn) ;;
+            *) echo "::error::package-manager は npm / yarn のどちらかを指定してください: $PACKAGE_MANAGER"; exit 1 ;;
+          esac
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -55,8 +65,14 @@ jobs:
           PACKAGE_MANAGER: ${{ inputs.package-manager }}
         run: |
           if [ "$PACKAGE_MANAGER" = "yarn" ]; then
-            # yarn v1: npm 側と同じく high 以上で失敗させる
-            yarn audit --level high
+            # npm 側と同じく high 以上で失敗させる。yarn v1 の --level は表示を絞るだけなので、
+            # 終了コード (見つかった重さの合計。1 info / 2 low / 4 moderate / 8 high / 16 critical)
+            # で判定する。1 は yarn 自体の失敗と区別できず、32 以上は重さではないため、失敗にする
+            status=0
+            yarn audit --level high || status=$?
+            if [ "$status" -eq 1 ] || [ "$status" -ge 8 ]; then
+              exit "$status"
+            fi
           else
             npm audit --audit-level=high
           fi

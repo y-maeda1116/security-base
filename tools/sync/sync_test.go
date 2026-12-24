@@ -101,6 +101,12 @@ func TestSyncTarget_ExistingPR(t *testing.T) {
 	if !result.Skipped {
 		t.Error("expected Skipped=true for existing PR")
 	}
+	if got := formatSkipped(result); !strings.HasPrefix(got, "::warning::o/tgt:") {
+		t.Errorf("open PR must be reported as a warning, got %q", got)
+	}
+	if got := formatSkipped(TargetResult{Target: result.Target, Skipped: true}); got != "[SKIP]  o/tgt: no changes\n" {
+		t.Errorf("no changes: got %q", got)
+	}
 	if want := "HasOpenSyncPR:o/tgt:sync/sb"; len(ghStub.calls) != 1 || ghStub.calls[0] != want {
 		t.Errorf("github calls = %v, want [%s]", ghStub.calls, want)
 	}
@@ -108,6 +114,19 @@ func TestSyncTarget_ExistingPR(t *testing.T) {
 	for _, c := range gitStub.calls {
 		if strings.HasPrefix(c, "Clone:") || strings.HasPrefix(c, "CheckoutBranch:") {
 			t.Errorf("unexpected git call after existing PR detected: %s", c)
+		}
+	}
+}
+
+func TestSyncAll_SourceFailureNamesEveryTarget(t *testing.T) {
+	syncer := NewSyncer(&stubGitOps{cloneErr: errors.New("clone failed")}, &stubGitHubOps{}, &Config{
+		Source:  Source{Owner: "o", Repo: "src", Branch: "main"},
+		Files:   []FileMapping{{Src: "a.yml", Dst: "a.yml"}},
+		Targets: []Target{{Owner: "o", Repo: "a", BranchPrefix: "s"}, {Owner: "o", Repo: "b", BranchPrefix: "s"}},
+	}, "")
+	for i, r := range syncer.SyncAll(context.Background()) {
+		if r.Error == nil || r.Target.Repo != syncer.config.Targets[i].Repo {
+			t.Errorf("result %d = %+v, want an error naming the target", i, r)
 		}
 	}
 }
