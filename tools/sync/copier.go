@@ -6,12 +6,20 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // CopyFile copies src in srcRoot to dst in dstRoot, preserving permissions.
-// It creates destination directories as needed. os.Root rejects any access that
-// leaves the root, including through symbolic links.
+// It creates destination directories as needed and refuses paths that go through
+// a symbolic link. os.Root additionally rejects any access that leaves the root.
 func CopyFile(srcRoot, dstRoot *os.Root, src, dst string) error {
+	if err := rejectSymlinks(srcRoot, src); err != nil {
+		return fmt.Errorf("check source: %w", err)
+	}
+	if err := rejectSymlinks(dstRoot, dst); err != nil {
+		return fmt.Errorf("check dest: %w", err)
+	}
+
 	srcFile, err := srcRoot.Open(src)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
@@ -46,6 +54,26 @@ func CopyFile(srcRoot, dstRoot *os.Root, src, dst string) error {
 		return fmt.Errorf("close dest file: %w", closeErr)
 	}
 
+	return nil
+}
+
+// rejectSymlinks は、path かその途中のディレクトリがシンボリックリンクならエラーを返す。
+// os.Root は root の中で完結するリンクを許すため、.git へ向くリンクはここで止める。
+func rejectSymlinks(root *os.Root, path string) error {
+	parts := strings.Split(filepath.ToSlash(path), "/")
+	for i := range parts {
+		p := strings.Join(parts[:i+1], "/")
+		info, err := root.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil // 以降はこれから作るか、開くときにエラーになる
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symbolic link", p)
+		}
+	}
 	return nil
 }
 
@@ -104,6 +132,10 @@ func RemoveFiles(dir string, paths []string) ([]string, error) {
 	var removed []string
 	for _, p := range paths {
 		if err := validateRelPath(p); err != nil {
+			return nil, fmt.Errorf("remove %s: %w", p, err)
+		}
+		// リンクそのものの削除は安全なので、途中のディレクトリだけを見る
+		if err := rejectSymlinks(root, filepath.Dir(p)); err != nil {
 			return nil, fmt.Errorf("remove %s: %w", p, err)
 		}
 		err := root.Remove(p)

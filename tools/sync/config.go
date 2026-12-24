@@ -127,5 +127,9 @@ func validateRelPath(p string) error {
 	if first, _, _ := strings.Cut(clean, "/"); strings.EqualFold(first, ".git") {
 		return fmt.Errorf("%s must not be inside .git", p)
 	}
+	// 検証した形と実際に使う形を同じにする。exclude と dst も文字列で比べている
+	if p != clean {
+		return fmt.Errorf("%s must be written as %s", p, clean)
+	}
 	return nil
 }

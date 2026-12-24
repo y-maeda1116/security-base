@@ -245,7 +245,9 @@ func TestConfigValidateFilePathsStayInsideRepository(t *testing.T) {
 		wantErr bool
 	}{
 		{"nested path", ".github/workflows/a.yml", "configs/a.yml", false},
-		{"dot-dot inside the repository", "a/../b.yml", "a/../b.yml", false},
+		{"dst is not in clean form", "a.yml", "a/../b.yml", true},
+		{"src is not in clean form", "./a.yml", "a.yml", true},
+		{"trailing slash", "a.yml", "b.yml/", true},
 		{"name starting with dots", "..a.yml", "..a.yml", false},
 		{"dst escapes", "a.yml", "../a.yml", true},
 		{"dst escapes after cleaning", "a.yml", "a/../../b.yml", true},
@@ -255,7 +257,7 @@ func TestConfigValidateFilePathsStayInsideRepository(t *testing.T) {
 		{"src is absolute", "/etc/hostname", "a.yml", true},
 		{"dst is in .git", "a.yml", ".git/config", true},
 		{"dst is .git itself", "a.yml", ".git", true},
-		{"dst is in .git after cleaning", "a.yml", "x/../.GIT/hooks/pre-commit", true},
+		{"dst is in .git with another case", "a.yml", ".GIT/hooks/pre-commit", true},
 		{"src is in .git", ".git/config", "a.yml", true},
 		{"names that only start with .git", ".gitignore", ".github/CODEOWNERS", false},
 	}

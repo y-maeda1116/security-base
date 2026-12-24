@@ -260,70 +260,82 @@ func TestRemoveFilesRejectsPathOutsideRepo(t *testing.T) {
 	}
 }
 
-// 配布先や配布元にシンボリックリンクがあっても、clone の外は読み書き・削除しない。
-func TestFileOperationsDoNotFollowSymlinksOutside(t *testing.T) {
+// 対象のパスにシンボリックリンクが含まれていたら、行き先を問わず読み書き・削除しない。
+// clone の外だけでなく、中の .git へ向くリンクもあるため。
+func TestFileOperationsRejectSymlinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("creating symlinks needs extra privileges on Windows")
 	}
-	setup := func(t *testing.T) (repo, other, victim string) {
-		t.Helper()
-		repo, other = t.TempDir(), t.TempDir()
-		outside := t.TempDir()
-		victim = filepath.Join(outside, "a.yml")
-		for path, body := range map[string]string{
-			victim:                        "keep",
-			filepath.Join(other, "a.yml"): "new",
-			filepath.Join(repo, "in.yml"): "old",
-		} {
-			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+	links := map[string]func(outside string) string{
+		"outside": func(outside string) string { return outside },
+		".git":    func(string) string { return ".git" },
+	}
+	for name, linkTo := range links {
+		setup := func(t *testing.T) (repo, other, victim string) {
+			t.Helper()
+			repo, other = t.TempDir(), t.TempDir()
+			outside := t.TempDir()
+			if err := os.Mkdir(filepath.Join(repo, ".git"), 0750); err != nil {
 				t.Fatal(err)
 			}
-		}
-		for link, to := range map[string]string{"dir": outside, "file.yml": victim, "inside.yml": "in.yml"} {
-			if err := os.Symlink(to, filepath.Join(repo, link)); err != nil {
+			to := linkTo(outside)
+			victimDir := to
+			if !filepath.IsAbs(to) {
+				victimDir = filepath.Join(repo, to)
+			}
+			victim = filepath.Join(victimDir, "a.yml")
+			for path, body := range map[string]string{victim: "keep", filepath.Join(other, "a.yml"): "new"} {
+				if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(to, filepath.Join(repo, "dir")); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.Symlink(filepath.Join(to, "a.yml"), filepath.Join(repo, "file.yml")); err != nil {
+				t.Fatal(err)
+			}
+			return repo, other, victim
 		}
-		return repo, other, victim
-	}
-	assertKept := func(t *testing.T, victim string) {
-		t.Helper()
-		data, err := os.ReadFile(victim)
-		if err != nil || string(data) != "keep" {
-			t.Errorf("outside file changed: %q, %v", data, err)
+		assertKept := func(t *testing.T, victim string) {
+			t.Helper()
+			data, err := os.ReadFile(victim)
+			if err != nil || string(data) != "keep" {
+				t.Errorf("linked file changed: %q, %v", data, err)
+			}
 		}
-	}
 
-	for _, p := range []string{"dir/a.yml", "file.yml"} {
-		t.Run("write "+p, func(t *testing.T) {
-			repo, other, victim := setup(t)
-			if err := copyBetween(t, other, repo, "a.yml", p); err == nil {
+		for _, p := range []string{"dir/a.yml", "dir/new/b.yml", "file.yml"} {
+			t.Run(name+"/write "+p, func(t *testing.T) {
+				repo, other, victim := setup(t)
+				if err := copyBetween(t, other, repo, "a.yml", p); err == nil {
+					t.Error("expected an error")
+				}
+				assertKept(t, victim)
+			})
+			t.Run(name+"/read "+p, func(t *testing.T) {
+				repo, other, _ := setup(t)
+				if err := copyBetween(t, repo, other, p, "out.yml"); err == nil {
+					t.Error("expected an error")
+				}
+				if _, err := os.Stat(filepath.Join(other, "out.yml")); !os.IsNotExist(err) {
+					t.Errorf("out.yml should not be created: %v", err)
+				}
+			})
+		}
+		t.Run(name+"/delete through a linked directory", func(t *testing.T) {
+			repo, _, victim := setup(t)
+			if _, err := RemoveFiles(repo, []string{"dir/a.yml"}); err == nil {
 				t.Error("expected an error")
 			}
 			assertKept(t, victim)
 		})
-		t.Run("read "+p, func(t *testing.T) {
-			repo, other, _ := setup(t)
-			if err := copyBetween(t, repo, other, p, "out.yml"); err == nil {
-				t.Error("expected an error")
+		t.Run(name+"/delete the link itself", func(t *testing.T) {
+			repo, _, victim := setup(t)
+			if removed, err := RemoveFiles(repo, []string{"file.yml"}); err != nil || len(removed) != 1 {
+				t.Errorf("RemoveFiles() = %v, %v", removed, err)
 			}
+			assertKept(t, victim)
 		})
 	}
-	t.Run("delete through a linked directory", func(t *testing.T) {
-		repo, _, victim := setup(t)
-		if _, err := RemoveFiles(repo, []string{"dir/a.yml"}); err == nil {
-			t.Error("expected an error")
-		}
-		assertKept(t, victim)
-	})
-	t.Run("links inside the repository still work", func(t *testing.T) {
-		repo, other, _ := setup(t)
-		if err := copyBetween(t, other, repo, "a.yml", "inside.yml"); err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(filepath.Join(repo, "in.yml"))
-		if err != nil || string(data) != "new" {
-			t.Errorf("in.yml = %q, %v; want new", data, err)
-		}
-	})
 }
