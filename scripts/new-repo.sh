@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# -E: run() の中で失敗したときも ERR トラップ (復旧手順の案内) を動かす
+set -Eeuo pipefail
 
 OWNER="y-maeda1116"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -144,9 +145,17 @@ warn_partial_failure() {
       echo ""
       echo "WARNING: script failed after creating ${FULL_REPO}."
       echo "  The repository may be missing security settings (rulesets, Dependabot, secret scanning)."
-      echo "  Apply them manually:"
-      echo "    gh infra apply ${SECURITY_BASE_ROOT}/gh-infra/${OWNER}/ -r ${FULL_REPO} --auto-approve"
-      echo "    ${SCRIPT_DIR}/apply-security.sh ${FULL_REPO}"
+      echo "  Finish the remaining steps manually from ${SECURITY_BASE_ROOT}:"
+      if [[ "$VISIBILITY" == "public" ]]; then
+        echo "    ./gh-infra/sync-repos.sh  # no-op if already registered"
+        echo "    gh infra apply gh-infra/${OWNER}/ -r ${FULL_REPO} --auto-approve"
+      fi
+      echo "    ./scripts/apply-security.sh ${FULL_REPO}"
+      echo "    gh api --method PUT repos/${FULL_REPO}/automated-security-fixes --silent"
+      if [[ "$VISIBILITY" == "public" ]]; then
+        echo "  Then get the gh-infra/ registration merged: commit it if it is uncommitted, or push the"
+        echo "  chore/register-${REPO_NAME} branch if it exists, and open a PR."
+      fi
     } >&2
   fi
 }
@@ -179,10 +188,21 @@ fi
 # --- 4. Apply vulnerability / scanning settings -----------------------------
 
 info "[4/5] Applying security settings (apply-security.sh)..."
-run "${SCRIPT_DIR}/apply-security.sh" "$FULL_REPO"
+# 設定が漏れてもここでは止めない。止めると gh-infra の登録が未コミットのまま残り、
+# 再実行もできない。最後まで進めたうえで、PR に書き、失敗として終わる
+SECURITY_OK=true
+run "${SCRIPT_DIR}/apply-security.sh" "$FULL_REPO" || SECURITY_OK=false
 # apply-security.sh は ステップ3 の GitHub 側設定を即時有効化するため
 # Dependabot の自動セキュリティ修正もここで有効化する
-run gh api --method PUT "repos/${FULL_REPO}/automated-security-fixes" --silent
+run gh api --method PUT "repos/${FULL_REPO}/automated-security-fixes" --silent || SECURITY_OK=false
+
+if $SECURITY_OK; then
+  SECURITY_COMMIT_NOTE="apply-security.sh で脆弱性系設定を有効化済み。"
+  SECURITY_CHECK="- [x] \`apply-security.sh\` で必須の設定が有効なことを確認済み"
+else
+  SECURITY_COMMIT_NOTE="脆弱性系設定に漏れがあるため、apply-security.sh の再実行が必要。"
+  SECURITY_CHECK="- [ ] **脆弱性系の設定に漏れがある**。\`scripts/apply-security.sh ${FULL_REPO}\` を再実行し、automated security fixes も確認する"
+fi
 
 # --- 5. Commit gh-infra registration ----------------------------------------
 
@@ -202,7 +222,7 @@ if [[ "$VISIBILITY" == "public" ]]; then
 
 Created from ${TEMPLATE_REPO} via scripts/new-repo.sh.
 protect-main ruleset / SHA pinning 等の共通設定を適用済み。
-apply-security.sh で脆弱性系設定を有効化済み。"
+${SECURITY_COMMIT_NOTE}"
       git -C "$SECURITY_BASE_ROOT" push -u origin "$branch"
       # スクリプトは cd しないため、CWD ではなく明示的にリポジトリと head を指定する
       gh pr create --repo "${OWNER}/security-base" --head "${OWNER}:${branch}" \
@@ -215,12 +235,11 @@ apply-security.sh で脆弱性系設定を有効化済み。"
 - ruleset \`protect-main\` (non_fast_forward / deletion)
 - merge_strategy.auto_delete_head_branches
 - Actions SHA pinning required
-- vulnerability alerts / PVR / secret scanning & push protection
-- automated security fixes (Dependabot)
 
 ## テストプラン
 - [x] \`gh infra validate\` / \`plan\` / \`apply\` を実行済み
-- [x] \`apply-security.sh\` 実行済み"
+${SECURITY_CHECK}
+  (vulnerability alerts / PVR / secret scanning & push protection / automated security fixes)"
     fi
   fi
 else
@@ -238,4 +257,14 @@ fi
 echo ""
 echo "Next: clone it and start development."
 echo "  git clone git@github.com:${FULL_REPO}.git"
+if ! $SECURITY_OK; then
+  {
+    echo ""
+    echo "Error: some security settings are not enabled on ${FULL_REPO}. Re-run:"
+    echo "  ${SCRIPT_DIR}/apply-security.sh ${FULL_REPO}"
+    echo "  gh api --method PUT repos/${FULL_REPO}/automated-security-fixes --silent"
+  } >&2
+  trap - ERR
+  exit 1
+fi
 echo "Done."
