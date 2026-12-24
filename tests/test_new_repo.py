@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FAKE_GH = r"""#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_DIR/calls"
 case "$*" in
-  "extension list") cat "$STUB_DIR/extensions" && [ "$FAIL_AT" != extensions ] || exit 1 ;;
+  "extension list") printf '%s\n' "$(<"$STUB_DIR/extensions")" && [ "$FAIL_AT" != extensions ] || exit 1 ;;
   "repo view"*) exit 1 ;;
   "repo list"*) [ "$FAIL_AT" != register ] || exit 1; echo new-repo ;;
   "pr create"*) [ "$FAIL_AT" != pr ] || exit 1 ;;
