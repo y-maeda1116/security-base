@@ -63,7 +63,7 @@ jobs:
 
       # gh を git の credential helper にする。clone と push の認証をカバーし、
       # トークンがリモートURLやログに露出しない。SYNC_TOKEN は fine-grained PAT
-      # (対象5リポのみ、Contents / Pull requests / Workflows の RW 権限)。
+      # (対象5リポのみ、Contents / Pull requests の RW 権限)。
       - name: Set up git credential helper
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
