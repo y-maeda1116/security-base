@@ -147,13 +147,15 @@ jobs:
 
 `uv.lock` をコミットしておきます。無いか、`pyproject.toml` とずれていると失敗します。
 
-pip-audit は、本体と dev の依存に加えて、`[project.optional-dependencies]` の extras も 1 つずつ調べます。
-extras はインストールしないので、両立しない extras があっても構いません (`[tool.uv]` の `conflicts` に
-書いておきます)。extras の監査で失敗したら、ログの表の「Fix Versions」を見て、
-`uv lock --upgrade-package <名前>` で直った版に上げます。上がらないときは、`pyproject.toml` の
-版の指定を緩めるか、使っていない extras を外します。
-調べるのは、本体の依存と同じく、CI の環境 (Linux と `python-version` の版) に入るものだけです。
-extras のうち、手元のパスから入れるものと、PyPI に無いものは調べられません。
+pip-audit は、本体と dev の依存に加えて、`[dependency-groups]` のほかのグループ、`[project.optional-dependencies]` の
+extras、uv の workspace のメンバーも 1 つずつ調べます。インストールせずに調べるので、両立しない extras が
+あっても構いません (`[tool.uv]` の `conflicts` に書いておきます)。`torch==2.5.0+cpu` のように `+` の印が付いた版は、
+印を除いた版 (`2.5.0`) として照合します。
+
+監査で失敗したら、ログの表の「Fix Versions」を見て、`uv lock --upgrade-package <名前>` で直った版に上げます。
+上がらないときは、`pyproject.toml` の版の指定を緩めるか、使っていない extras を外します。
+調べるのは、CI の環境 (Linux と `python-version` の版) に入るものだけです。
+手元のパスから入れるものと、PyPI に無いものは調べられません。
 
 bandit の除外などは、リポジトリの `pyproject.toml` の `[tool.bandit]` に書きます (Python 3.10 以前では、
 dev の依存を `bandit[toml]` にします)。`exclude_dirs` はパスの部分一致なので、

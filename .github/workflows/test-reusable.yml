@@ -109,10 +109,19 @@ jobs:
             workflow: py-security
           - name: "Python: known vulnerability in an extra"
             workflow: py-security
-            fails-at: Run pip-audit on extras
+            fails-at: Run pip-audit on uv.lock
             finds: "jinja2 3.1.2"
             setup: |
               printf '\n[project.optional-dependencies]\na = ["jinja2==3.1.2"]\n' >> pyproject.toml
+              pipx run uv==0.11.32 lock
+          - name: "Python: known vulnerability in a workspace member"
+            workflow: py-security
+            fails-at: Run pip-audit on uv.lock
+            finds: "jinja2 3.1.2"
+            setup: |
+              printf '\n[tool.uv.workspace]\nmembers = ["m"]\n' >> pyproject.toml
+              mkdir m
+              printf '[project]\nname = "m"\nversion = "1"\ndependencies = ["jinja2==3.1.2"]\n' > m/pyproject.toml
               pipx run uv==0.11.32 lock
           - name: "Python: conflicting extras"
             workflow: py-security
