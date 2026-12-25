@@ -47,7 +47,9 @@ find scripts gh-infra -name '*.sh' -exec shellcheck {} +
 - `uses:` を足した・変えたときは、SHA が横に書いた版のものかを確かめる:
   `gh api repos/<owner>/<repo>/commits/<タグ> --jq .sha`
 - `reusable-dependabot-automerge.yml` を変えたら pytest も流す (判定のスクリプトを取り出してテストしている)
-- ワークフローが GitHub 上で動くかは手元では分からない。PR の CI で見て、CI が呼ばないものは「未確認」と報告する
+- ワークフローが GitHub 上で動くかは手元では分からない。`reusable-*.yml` は、PR の `Test Reusable Workflows` が
+  見本に当てて、通るべきものが通り、落ちるべきものが落ちることを確かめる。検査を足した・変えたときは、
+  `test-reusable.yml` の `matrix` に見本を足す。CI が試さないものは「未確認」と報告する
 
 ### tools/sync
 
