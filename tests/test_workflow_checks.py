@@ -170,18 +170,21 @@ def test_shellcheck_target(tmp_path: Path, target: str, dirs: list[str], code: i
     assert (f"checked: {checked}\n" in proc.stdout) == bool(checked)
 
 
-# ---------------------------------------------------------------- extras の監査
+# ---------------------------------------------------------------- uv.lock の監査
 
-EXTRAS = _step("reusable-py-security.yml", "py-security", "Run pip-audit on extras")["run"]
+UV_LOCK = _step("reusable-py-security.yml", "py-security", "Run pip-audit on uv.lock")["run"]
 ROOT = '[[package]]\nname = "demo"\nversion = "0.1.0"\nsource = { virtual = "." }\n'
 SHA_B = "b" * 40
 
 
-def _extras(repo: Path, lock: str, exports: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    """uv export と pip-audit を置き換える。偽の pip-audit は、一覧を写し、bad==1 があれば失敗する"""
+def _audit_lock(repo: Path, lock: str, exports: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """uv export と pip-audit を置き換える。偽の pip-audit は、一覧を写し、bad==1 があれば失敗する。
+
+    exports の名前は、ルートが root、workspace のメンバーがその名前、extras が extras の名前。
+    """
     (repo / "uv.lock").write_text(lock, encoding="utf-8")
-    for extra, lines in exports.items():
-        (repo / f"{extra}.export").write_text(lines, encoding="utf-8")
+    for target, lines in {"root": "", **exports}.items():
+        (repo / f"{target}.export").write_text(lines, encoding="utf-8")
     (repo / "pip_audit.py").write_text(
         "import sys\n"
         "body = open(sys.argv[-1]).read()\n"
@@ -197,11 +200,13 @@ def _extras(repo: Path, lock: str, exports: dict[str, str]) -> subprocess.Comple
         '  "run python") shift 2; exec "$python" "$@" ;;\n'
         '  "run pip-audit") shift 2; exec "$python" pip_audit.py "$@" ;;\n'
         "esac\n"
-        'while [ "$1" != --extra ]; do shift; done\ncat "$2.export"\n'
+        "target=root\nwhile [ $# -gt 0 ]; do\n"
+        '  case "$1" in --package | --extra | --only-group) target=$2; shift ;; esac\n  shift\ndone\n'
+        'cat "$target.export"\n'
     )
     uv.chmod(0o755)
     path = f"{uv.parent}:{os.environ['PATH']}"
-    return _bash(EXTRAS, repo, PATH=path, RUNNER_TEMP=str(repo))
+    return _bash(UV_LOCK, repo, PATH=path, RUNNER_TEMP=str(repo))
 
 
 @pytest.mark.parametrize(
@@ -215,22 +220,39 @@ def _extras(repo: Path, lock: str, exports: dict[str, str]) -> subprocess.Comple
 )
 def test_every_extra_is_audited(tmp_path: Path, extras: str, exports: dict[str, str], failed: str) -> None:
     lock = ROOT + (f"[package.optional-dependencies]\n{extras}" if extras else "")
-    proc = _extras(tmp_path, lock, exports)
+    proc = _audit_lock(tmp_path, lock, exports)
     assert (proc.returncode == 0) == (not failed), proc.stdout + proc.stderr
     if exports:
         assert (tmp_path / "audited.txt").read_text() == "".join(exports.values())
-        assert not failed or f"::error::extras の監査に失敗しました: {failed}\n" in proc.stdout
+        assert not failed or f"::error::uv.lock の監査に失敗しました: {failed}\n" in proc.stdout
 
 
-def test_extras_of_workspace_members_and_local_versions_are_audited(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("line", "ok"), [("bad==1+cpu ; python_version > '3'", True), ("bad==1+cpu", False)])
+def test_local_version_is_audited_as_the_public_one(tmp_path: Path, line: str, ok: bool) -> None:
+    proc = _audit_lock(tmp_path, ROOT, {"root": f"{line}\n"})
+    assert (tmp_path / "audited.txt").read_text() == line.replace("+cpu", "") + "\n"
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+def test_workspace_members_and_their_extras_are_audited(tmp_path: Path) -> None:
     member = (
         '[[package]]\nname = "m"\nversion = "1"\nsource = { editable = "m" }\n[package.optional-dependencies]\nx = []\n'
     )
     other = member.replace('"m"', '"path-dependency"').replace("x =", "y =")
-    proc = _extras(
-        tmp_path, '[manifest]\nmembers = ["m"]\n' + member + other, {"x": "bad==1+cpu ; python_version > '3'\n"}
-    )
-    assert (tmp_path / "audited.txt").read_text() == "bad==1 ; python_version > '3'\n", proc.stderr
+    lock = '[manifest]\nmembers = ["demo", "m"]\n' + ROOT + member + other
+    proc = _audit_lock(tmp_path, lock, {"root": "r==1\n", "m": "bad==1\n", "x": "x==1\n"})
+    assert (tmp_path / "audited.txt").read_text() == "r==1\nbad==1\nx==1\n", proc.stderr
+    assert "::error::uv.lock の監査に失敗しました: m\n" in proc.stdout
+
+
+def test_every_dependency_group_is_audited(tmp_path: Path) -> None:
+    lock = '[manifest]\nmembers = ["m"]\n[manifest.dependency-groups]\ndev = []\ndocs = []\n'
+    lock += '[[package]]\nname = "m"\nversion = "1"\nsource = { virtual = "m" }\n'
+    lock += "[package.dev-dependencies]\ndev = []\nlint = []\n"
+    exports = {"root": "r==1\n", "docs": "bad==1\n", "m": "m==1\n", "dev": "d==1\n", "lint": "bad==1\n"}
+    proc = _audit_lock(tmp_path, lock, exports)
+    assert (tmp_path / "audited.txt").read_text() == "".join(exports.values()), proc.stderr
+    assert "::error::uv.lock の監査に失敗しました: (root):docs, m:lint\n" in proc.stdout
 
 
 def test_extras_from_git_and_url_are_audited_by_locked_version(tmp_path: Path) -> None:
@@ -240,7 +262,7 @@ def test_extras_from_git_and_url_are_audited_by_locked_version(tmp_path: Path) -
     export = (
         f"bad[x] @ git+https://example.com/bad@{SHA_B}\nu @ https://example.com/u-3.whl ; sys_platform == 'linux'\n"
     )
-    proc = _extras(tmp_path, lock, {"a": export})
+    proc = _audit_lock(tmp_path, lock, {"a": export})
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert (tmp_path / "audited.txt").read_text() == "bad==1\nu==3 ; sys_platform == 'linux'\n"
 

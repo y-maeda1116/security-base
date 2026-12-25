@@ -41,10 +41,11 @@ jobs:
       - name: Run pip-audit
         run: uv run pip-audit
 
-      # 上の検査は、入れた依存 (本体と dev) だけを見る。extras は uv.lock から一覧を作って調べる。
+      # 上の検査は、入れた依存 (ルートの本体と dev) を、入れた版のまま照合する。
+      # ここでは uv.lock から一覧を作り、dev 以外のグループ・workspace のメンバー・extras も調べる。
       # 両立しない extras があっても止まらないよう 1 つずつ、ビルドに要るものが無くても
       # 調べられるようインストールせずに行う
-      - name: Run pip-audit on extras
+      - name: Run pip-audit on uv.lock
         run: |
           uv run python - <<'PYTHON'
           import os, subprocess, sys
@@ -57,12 +58,24 @@ jobs:
           lock = tomllib.loads(Path("uv.lock").read_text(encoding="utf-8"))
           packages = lock.get("package", [])
           # members があるのは workspace のときだけ。なければルートのパッケージを見る
-          members = lock.get("manifest", {}).get("members", [])
-          extras = []
+          manifest = lock.get("manifest", {})
+          members = manifest.get("members", [])
+          # 監査の対象: 表示する名前と、uv export に渡す引数
+          targets = [("(root)", ["--group", "dev"])]
+          # ルートに [project] が無いとき、ルートのグループは manifest に載る
+          targets += [(f"(root):{g}", ["--only-group", g]) for g in manifest.get("dependency-groups", {}) if g != "dev"]
           for p in packages:
-              if p["name"] in members or "." in (p["source"].get("editable"), p["source"].get("virtual")):
-                  names = {*p.get("optional-dependencies", {}), *p.get("metadata", {}).get("provides-extras", [])}
-                  extras += [(p["name"], extra) for extra in sorted(names)]
+              name = p["name"]
+              is_root = "." in (p["source"].get("editable"), p["source"].get("virtual"))
+              if name in members and not is_root:
+                  targets.append((name, ["--package", name, "--no-default-groups"]))
+              if name in members or is_root:
+                  for group in p.get("dev-dependencies", {}):
+                      if not (is_root and group == "dev"):
+                          targets.append((f"{name}:{group}", ["--package", name, "--only-group", group]))
+                  extras = {*p.get("optional-dependencies", {}), *p.get("metadata", {}).get("provides-extras", [])}
+                  for extra in sorted(extras):
+                      targets.append((f"{name}[{extra}]", ["--package", name, "--extra", extra, "--no-default-groups"]))
 
 
           def pinned(line):
@@ -83,23 +96,23 @@ jobs:
 
 
           failed = []
-          for package, extra in extras:
-              print(f"::group::{package}[{extra}]", flush=True)
-              export = ["uv", "export", "-q", "--locked", "--no-default-groups", "--package", package, "--extra", extra]
+          for target, options in targets:
+              print(f"::group::{target}", flush=True)
+              export = ["uv", "export", "-q", "--locked", *options]
               export += ["--no-emit-local", "--no-hashes", "--no-header", "--no-annotate"]
               lines = subprocess.run(export, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout.splitlines()
-              requirements = Path(os.environ["RUNNER_TEMP"], "extra.txt")
+              requirements = Path(os.environ["RUNNER_TEMP"], "requirements.txt")
               requirements.write_text("".join(f"{pinned(line)}\n" for line in lines), encoding="utf-8")
               # python -m では、リポジトリ内の同じ名前のモジュールを読んでしまう
               audit = ["uv", "run", "pip-audit", "--disable-pip", "--no-deps", "-r", str(requirements)]
               ok = subprocess.run(audit).returncode == 0
               print("::endgroup::", flush=True)
               if not ok:
-                  failed.append(f"{package}[{extra}]")
+                  failed.append(target)
           if failed:
-              print(f"::error::extras の監査に失敗しました: {', '.join(failed)}")
+              print(f"::error::uv.lock の監査に失敗しました: {', '.join(failed)}")
               sys.exit(1)
-          print(f"extras: {len(extras)} 件を監査" if extras else "extras はありません")
+          print(f"監査したもの: {', '.join(target for target, _ in targets)}")
           PYTHON
 
       - name: Run bandit
