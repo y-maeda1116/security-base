@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -604,3 +605,15 @@ def test_as_action_keeps_the_exit_code_and_output(tmp_path: Path, body: str, cod
     proc = _bash("bash action/run.sh step.sh", tmp_path, RUNNER_TEMP=str(tmp_path))
     assert (proc.returncode, proc.stdout) == (code, "out\nerr\n")
     assert (tmp_path / "last-output").read_text() == "out\nerr\n"
+
+
+def test_automerge_does_not_update_the_actions_it_runs() -> None:
+    """自動マージのジョブが使う actions/* 以外の Action は、その更新を自動マージの対象から外してある"""
+    steps = _jobs("reusable-dependabot-automerge.yml")["automerge"]["steps"]
+    actions = [step["uses"].split("@")[0] for step in steps if "uses" in step]
+    condition = _jobs("dependabot-automerge.yml")["automerge"]["if"]
+    excluded = re.findall(r"!startsWith\(github\.head_ref, '([^']+)'\)", condition)
+    assert actions
+    for action in actions:
+        branch = f"dependabot/github_actions/{action}-9.9.9"
+        assert action.startswith("actions/") or any(branch.startswith(prefix) for prefix in excluded), action
