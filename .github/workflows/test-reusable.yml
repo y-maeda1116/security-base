@@ -53,6 +53,13 @@ jobs:
             setup: |
               git mv tests/samples/rust/* .
               echo 'cfg-if = { git = "https://github.com/rust-lang/cfg-if", rev = "14432a28e180ec717933714aed7828fc7ed2fd29" }' >> Cargo.toml
+          # 上と同じ依存で、deny.toml だけを足す。上が、取得の失敗で落ちたのではないことを示す
+          - name: "Rust: allowed git source"
+            workflow: rust-security
+            setup: |
+              git mv tests/samples/rust/* .
+              echo 'cfg-if = { git = "https://github.com/rust-lang/cfg-if", rev = "14432a28e180ec717933714aed7828fc7ed2fd29" }' >> Cargo.toml
+              printf '[sources]\nallow-git = ["https://github.com/rust-lang/cfg-if"]\n' > deny.toml
 
           - name: "TypeScript: clean"
             workflow: ts-security
