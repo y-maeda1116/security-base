@@ -107,6 +107,19 @@ jobs:
 
           - name: "Python: clean"
             workflow: py-security
+          - name: "Python: known vulnerability in an extra"
+            workflow: py-security
+            fails-at: Run pip-audit on extras
+            finds: "jinja2 3.1.2"
+            setup: |
+              printf '\n[project.optional-dependencies]\na = ["jinja2==3.1.2"]\n' >> pyproject.toml
+              pipx run uv==0.11.32 lock
+          - name: "Python: conflicting extras"
+            workflow: py-security
+            setup: |
+              printf '\n[project.optional-dependencies]\na = ["six==1.16.0"]\nb = ["six==1.17.0"]\n' >> pyproject.toml
+              printf '\n[tool.uv]\nconflicts = [[{ extra = "a" }, { extra = "b" }]]\n' >> pyproject.toml
+              pipx run uv==0.11.32 lock
           - name: "Python: bandit finding"
             workflow: py-security
             fails-at: Run bandit
