@@ -1,0 +1,185 @@
+name: Test Reusable Workflows
+
+# 共通ワークフロー (reusable-*.yml) の検査を小さな見本に当て、通るべきものが通り、
+# 落ちるべきものが、落ちるべき手順で落ちることを GitHub 上で確かめる。
+#
+# 共通ワークフローを呼ぶジョブには continue-on-error を書けず、「落ちるのが正しい」を表せない。
+# そこで tests/samples/as_action.rb で手順をそのまま Action に写し、失敗を受け取って確かめる。
+#
+# - 弱点のある依存やコードは、ファイルとして置かず、下の setup で実行のときに作る。
+#   置くと、Dependabot や週次の監査が本物の弱点として報告する
+# - Go・Python・Workflow Lint・Secret Scan の「通る」側は、このリポジトリ自身を見本にする
+# - reusable-dependabot-automerge.yml は、Dependabot の PR でしか動かないため対象外
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/reusable-*.yml'
+      - '.github/workflows/test-reusable.yml'
+      - 'configs/**'
+      - 'tests/samples/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    name: "Sample (${{ matrix.name }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # fails-at: 落ちるべき手順の名前。書かなければ、最後まで通るのが正しい
+        # finds: そのとき出るはずの文字列。道具が動かずに落ちたものを、見つけたことにしない。
+        #   外部の Action (cargo-deny・golangci-lint・Trivy) の出力は読めないため、書けない。
+        #   道具が動くことは、同じ検査の「通る」側で確かめる
+        include:
+          - name: "Rust: clean"
+            workflow: rust-security
+            setup: |
+              git mv tests/samples/rust/* .
+              echo 'cfg-if = "=1.0.0"' >> Cargo.toml
+          - name: "Rust: known vulnerability"
+            workflow: rust-security
+            fails-at: Run cargo-deny
+            setup: |
+              git mv tests/samples/rust/* .
+              echo 'smallvec = "=1.6.0"' >> Cargo.toml
+          - name: "Rust: git source"
+            workflow: rust-security
+            fails-at: Run cargo-deny
+            setup: |
+              git mv tests/samples/rust/* .
+              echo 'cfg-if = { git = "https://github.com/rust-lang/cfg-if", rev = "14432a28e180ec717933714aed7828fc7ed2fd29" }' >> Cargo.toml
+
+          - name: "TypeScript: clean"
+            workflow: ts-security
+            setup: git mv tests/samples/ts/* .
+          - name: "TypeScript: known vulnerability"
+            workflow: ts-security
+            fails-at: Run npm audit
+            finds: lodash
+            setup: |
+              git mv tests/samples/ts/* .
+              npm install --package-lock-only --ignore-scripts lodash@4.17.4
+          - name: "TypeScript: ESLint finding"
+            workflow: ts-security
+            fails-at: Run ESLint security check
+            finds: security/detect-unsafe-regex
+            setup: |
+              git mv tests/samples/ts/* .
+              echo 'export const slow = /(a+)+$/;' >> sample.ts
+          - name: "TypeScript: security rules not enabled"
+            workflow: ts-security
+            fails-at: Run ESLint security check
+            finds: eslint-plugin-security のルールが効いていないファイル
+            setup: |
+              git mv tests/samples/ts/* .
+              sed -i 's/\.\.\.securityBase, //; /securityBase/d' eslint.config.mjs
+          - name: "TypeScript (yarn): clean"
+            workflow: ts-security
+            inputs: "package-manager: yarn"
+            setup: |
+              git mv tests/samples/ts/* .
+              # 版は npm の lock に合わせる (yarn import は古い形の lock しか読めない)
+              npm install --package-lock-only --ignore-scripts --lockfile-version 1
+              yarn import
+              rm -rf node_modules # 空のまま「導入済み」の印だけが残る
+          - name: "TypeScript (yarn): known vulnerability"
+            workflow: ts-security
+            inputs: "package-manager: yarn"
+            fails-at: Run npm audit
+            finds: lodash
+            setup: |
+              git mv tests/samples/ts/* .
+              npm install --package-lock-only --ignore-scripts --lockfile-version 1 lodash@4.17.4
+              yarn import
+              rm -rf node_modules
+
+          - name: "Python: clean"
+            workflow: py-security
+          - name: "Python: bandit finding"
+            workflow: py-security
+            fails-at: Run bandit
+            finds: B307
+            setup: echo 'eval(input())' > src/sample.py
+
+          - name: "Go: lint finding"
+            workflow: go-security
+            inputs: "{working-directory: tools/sync, golangci-config: configs/.golangci.yml}"
+            fails-at: Run golangci-lint
+            setup: |
+              printf 'package main\n\nimport "os"\n\nfunc init() { os.Remove("sample") }\n' > tools/sync/sample.go
+
+          - name: "Workflow Lint: tag instead of SHA"
+            workflow: workflow-lint
+            fails-at: Check actions are pinned to a commit SHA
+            finds: "ピン留めされていません: actions/checkout@v4"
+            setup: |
+              echo 'jobs: {a: {steps: [{uses: actions/checkout@v4}]}}' > .github/workflows/sample.yml
+          - name: "Workflow Lint: shellcheck finding"
+            workflow: workflow-lint
+            fails-at: Run shellcheck
+            finds: SC2086
+            setup: |
+              printf '#!/bin/bash\nrm -rf $1/*\n' > scripts/sample.sh
+
+          - name: "Secret Scan: clean"
+            workflow: secret-scan
+          - name: "Secret Scan: leaked token"
+            workflow: secret-scan
+            fails-at: Run Trivy filesystem scan (includes secrets)
+            # 本物の形の文字列をここに書くと、この行自体が検出される
+            setup: |
+              printf 'token = "ghp_%s"\n' "$(printf 'a1B2%.0s' {1..9})" > sample.txt
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Turn the workflow into an action
+        env:
+          INPUTS: ${{ matrix.inputs }}
+          WORKFLOW: ${{ matrix.workflow }}
+        run: |
+          ruby tests/samples/as_action.rb ".github/workflows/reusable-$WORKFLOW.yml" .sample-action
+          echo /.sample-action/ >> .git/info/exclude
+
+      - name: Prepare the sample
+        if: matrix.setup
+        env:
+          SETUP: ${{ matrix.setup }}
+        run: bash -euo pipefail -c "$SETUP"
+
+      - name: Run the checks
+        id: checks
+        continue-on-error: true
+        uses: ./.sample-action
+
+      - name: Compare with the expected result
+        if: always()
+        env:
+          EXPECTED: ${{ matrix.fails-at || 'done' }}
+          FINDS: ${{ matrix.finds }}
+          OUTCOME: ${{ steps.checks.outcome }}
+        run: |
+          reached=$(cat "$RUNNER_TEMP/last-step" 2>/dev/null || true)
+          case "$OUTCOME:$reached" in
+            success:done) actual=done ;;
+            failure:done) actual="(後始末で失敗)" ;;
+            failure:?*) actual=$reached ;;
+            *) actual="(検査が動いていない: $OUTCOME)" ;;
+          esac
+          echo "期待: $EXPECTED / 実際: $actual (done は最後まで通ったこと、ほかは落ちた手順)"
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::期待どおりの結果になりませんでした"
+            exit 1
+          fi
+          if [ -n "$FINDS" ] && ! grep -qF -- "$FINDS" "$RUNNER_TEMP/last-output"; then
+            echo "::error::落ちましたが、見つけるはずのものが出力にありません: $FINDS"
+            exit 1
+          fi

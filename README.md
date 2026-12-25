@@ -22,6 +22,7 @@ security-base/
 │   │   ├── reusable-rust-security.yml
 │   │   ├── reusable-secret-scan.yml
 │   │   ├── reusable-workflow-lint.yml    # SHA ピン留め・シェルスクリプトの検査
+│   │   ├── test-reusable.yml             # 共通ワークフローを見本に当てて、通る・落ちるを確かめる
 │   │   ├── codeql.yml                    # CodeQL (Go / Python の静的解析)
 │   │   ├── scorecard.yml                 # OpenSSF Scorecard 週次スコア化
 │   │   ├── security-audit-scheduled.yml  # 週次セルフ監査
@@ -41,6 +42,7 @@ security-base/
 │   └── new-repo.sh
 ├── src/                        # Python package
 ├── tests/                      # Python tests
+│   └── samples/                # 共通ワークフローを試すための見本
 ├── tools/
 │   └── sync/                   # テンプレート同期ツール (Go)
 ├── pyproject.toml              # Python project configuration
