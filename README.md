@@ -146,6 +146,15 @@ jobs:
 ```
 
 `uv.lock` をコミットしておきます。無いか、`pyproject.toml` とずれていると失敗します。
+
+pip-audit は、本体と dev の依存に加えて、`[project.optional-dependencies]` の extras も 1 つずつ調べます。
+extras はインストールしないので、両立しない extras があっても構いません (`[tool.uv]` の `conflicts` に
+書いておきます)。extras の監査で失敗したら、ログの表の「Fix Versions」を見て、
+`uv lock --upgrade-package <名前>` で直った版に上げます。上がらないときは、`pyproject.toml` の
+版の指定を緩めるか、使っていない extras を外します。
+調べるのは、本体の依存と同じく、CI の環境 (Linux と `python-version` の版) に入るものだけです。
+extras のうち、手元のパスから入れるものと、PyPI に無いものは調べられません。
+
 bandit の除外などは、リポジトリの `pyproject.toml` の `[tool.bandit]` に書きます (Python 3.10 以前では、
 dev の依存を `bandit[toml]` にします)。`exclude_dirs` はパスの部分一致なので、
 広く外しすぎないようにします。検査する Python のファイルが無いときや、構文エラーなどで検査できないファイルがあるときは失敗します。

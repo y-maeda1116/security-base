@@ -41,6 +41,67 @@ jobs:
       - name: Run pip-audit
         run: uv run pip-audit
 
+      # 上の検査は、入れた依存 (本体と dev) だけを見る。extras は uv.lock から一覧を作って調べる。
+      # 両立しない extras があっても止まらないよう 1 つずつ、ビルドに要るものが無くても
+      # 調べられるようインストールせずに行う
+      - name: Run pip-audit on extras
+        run: |
+          uv run python - <<'PYTHON'
+          import os, subprocess, sys
+          from pathlib import Path
+          try:
+              import tomllib
+          except ModuleNotFoundError:  # Python 3.10 以前。pip は pip-audit が入れる
+              from pip._vendor import tomli as tomllib
+
+          lock = tomllib.loads(Path("uv.lock").read_text(encoding="utf-8"))
+          packages = lock.get("package", [])
+          # members があるのは workspace のときだけ。なければルートのパッケージを見る
+          members = lock.get("manifest", {}).get("members", [])
+          extras = []
+          for p in packages:
+              if p["name"] in members or "." in (p["source"].get("editable"), p["source"].get("virtual")):
+                  names = {*p.get("optional-dependencies", {}), *p.get("metadata", {}).get("provides-extras", [])}
+                  extras += [(p["name"], extra) for extra in sorted(names)]
+
+
+          def pinned(line):
+              """PyPI の版で照合できる形にする"""
+              name, at, rest = line.partition(" @ ")
+              if not at:
+                  # torch==2.5.0+cpu のような印が付くと、PyPI に無い版として飛ばされる
+                  requirement, semicolon, marker = line.partition(" ; ")
+                  return requirement.partition("+")[0] + semicolon + marker
+              # git や URL から入れるものは、uv export が版を書かないので uv.lock から補う
+              name = name.partition("[")[0]
+              url, semicolon, marker = rest.partition(" ; ")
+              for p in packages:
+                  source = p["source"].get("url") or p["source"].get("git", "").rpartition("#")[2]
+                  if p["name"] == name and source and source in url:
+                      return f"{name}=={p['version'].partition('+')[0]}{semicolon}{marker}"
+              sys.exit(f"uv.lock に版が見つかりません: {line}")
+
+
+          failed = []
+          for package, extra in extras:
+              print(f"::group::{package}[{extra}]", flush=True)
+              export = ["uv", "export", "-q", "--locked", "--no-default-groups", "--package", package, "--extra", extra]
+              export += ["--no-emit-local", "--no-hashes", "--no-header", "--no-annotate"]
+              lines = subprocess.run(export, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout.splitlines()
+              requirements = Path(os.environ["RUNNER_TEMP"], "extra.txt")
+              requirements.write_text("".join(f"{pinned(line)}\n" for line in lines), encoding="utf-8")
+              # python -m では、リポジトリ内の同じ名前のモジュールを読んでしまう
+              audit = ["uv", "run", "pip-audit", "--disable-pip", "--no-deps", "-r", str(requirements)]
+              ok = subprocess.run(audit).returncode == 0
+              print("::endgroup::", flush=True)
+              if not ok:
+                  failed.append(f"{package}[{extra}]")
+          if failed:
+              print(f"::error::extras の監査に失敗しました: {', '.join(failed)}")
+              sys.exit(1)
+          print(f"extras: {len(extras)} 件を監査" if extras else "extras はありません")
+          PYTHON
+
       - name: Run bandit
         env:
           BANDIT_TARGET: ${{ inputs.bandit-target }}
