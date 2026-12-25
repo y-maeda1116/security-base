@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -167,6 +168,81 @@ def test_shellcheck_target(tmp_path: Path, target: str, dirs: list[str], code: i
     proc = _bash('shellcheck() { echo "checked: $*"; }\n' + SHELLCHECK, tmp_path, SHELLCHECK_TARGET=target)
     assert proc.returncode == code, proc.stdout + proc.stderr
     assert (f"checked: {checked}\n" in proc.stdout) == bool(checked)
+
+
+# ---------------------------------------------------------------- extras の監査
+
+EXTRAS = _step("reusable-py-security.yml", "py-security", "Run pip-audit on extras")["run"]
+ROOT = '[[package]]\nname = "demo"\nversion = "0.1.0"\nsource = { virtual = "." }\n'
+SHA_B = "b" * 40
+
+
+def _extras(repo: Path, lock: str, exports: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """uv export と pip-audit を置き換える。偽の pip-audit は、一覧を写し、bad==1 があれば失敗する"""
+    (repo / "uv.lock").write_text(lock, encoding="utf-8")
+    for extra, lines in exports.items():
+        (repo / f"{extra}.export").write_text(lines, encoding="utf-8")
+    (repo / "pip_audit.py").write_text(
+        "import sys\n"
+        "body = open(sys.argv[-1]).read()\n"
+        "open('audited.txt', 'a').write(body)\n"
+        "sys.exit('bad==1' in body.splitlines())\n"
+    )
+    uv = repo / "bin" / "uv"
+    uv.parent.mkdir()
+    uv.write_text(
+        "#!/usr/bin/env bash\n"
+        f"python='{sys.executable}'\n"
+        'case "$1 $2" in\n'
+        '  "run python") shift 2; exec "$python" "$@" ;;\n'
+        '  "run pip-audit") shift 2; exec "$python" pip_audit.py "$@" ;;\n'
+        "esac\n"
+        'while [ "$1" != --extra ]; do shift; done\ncat "$2.export"\n'
+    )
+    uv.chmod(0o755)
+    path = f"{uv.parent}:{os.environ['PATH']}"
+    return _bash(EXTRAS, repo, PATH=path, RUNNER_TEMP=str(repo))
+
+
+@pytest.mark.parametrize(
+    ("extras", "exports", "failed"),
+    [
+        ("", {}, ""),
+        ("a = []\n", {"a": "good==1\n"}, ""),
+        ("a = []\nb = []\nc = []\n", {"a": "bad==1\n", "b": "good==1\n", "c": "bad==1\n"}, "demo[a], demo[c]"),
+        ("a = []\n", {}, "uv export"),  # 一覧を作れないときも失敗にする
+    ],
+)
+def test_every_extra_is_audited(tmp_path: Path, extras: str, exports: dict[str, str], failed: str) -> None:
+    lock = ROOT + (f"[package.optional-dependencies]\n{extras}" if extras else "")
+    proc = _extras(tmp_path, lock, exports)
+    assert (proc.returncode == 0) == (not failed), proc.stdout + proc.stderr
+    if exports:
+        assert (tmp_path / "audited.txt").read_text() == "".join(exports.values())
+        assert not failed or f"::error::extras の監査に失敗しました: {failed}\n" in proc.stdout
+
+
+def test_extras_of_workspace_members_and_local_versions_are_audited(tmp_path: Path) -> None:
+    member = (
+        '[[package]]\nname = "m"\nversion = "1"\nsource = { editable = "m" }\n[package.optional-dependencies]\nx = []\n'
+    )
+    other = member.replace('"m"', '"path-dependency"').replace("x =", "y =")
+    proc = _extras(
+        tmp_path, '[manifest]\nmembers = ["m"]\n' + member + other, {"x": "bad==1+cpu ; python_version > '3'\n"}
+    )
+    assert (tmp_path / "audited.txt").read_text() == "bad==1 ; python_version > '3'\n", proc.stderr
+
+
+def test_extras_from_git_and_url_are_audited_by_locked_version(tmp_path: Path) -> None:
+    git = '[[package]]\nname = "bad"\nversion = "{}"\nsource = {{ git = "https://example.com/bad?rev=x#{}" }}\n'
+    url = '[[package]]\nname = "u"\nversion = "3"\nsource = { url = "https://example.com/u-3.whl" }\n'
+    lock = ROOT + "[package.optional-dependencies]\na = []\n" + git.format(2, SHA) + git.format(1, SHA_B) + url
+    export = (
+        f"bad[x] @ git+https://example.com/bad@{SHA_B}\nu @ https://example.com/u-3.whl ; sys_platform == 'linux'\n"
+    )
+    proc = _extras(tmp_path, lock, {"a": export})
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert (tmp_path / "audited.txt").read_text() == "bad==1\nu==3 ; sys_platform == 'linux'\n"
 
 
 # ---------------------------------------------------------------- bandit
