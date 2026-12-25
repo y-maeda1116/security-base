@@ -10,7 +10,11 @@ jobs:
     # 人の PR では起動させない
     # Go の依存 (tools/sync) も除く。同期ツールは SYNC_TOKEN を持って動くため、更新は人が見てマージする
     # (同じジョブで動く GitHub 公式の Action は除かない。docs/THREAT_MODEL.md を参照)
-    if: github.actor == 'dependabot[bot]' && !startsWith(github.head_ref, 'dependabot/go_modules/')
+    # このジョブ自身が使う dependabot/* の Action も除く。書き込みの権限を持って動くため、更新は人が見てマージする
+    if: >-
+      github.actor == 'dependabot[bot]'
+      && !startsWith(github.head_ref, 'dependabot/go_modules/')
+      && !startsWith(github.head_ref, 'dependabot/github_actions/dependabot/')
     uses: ./.github/workflows/reusable-dependabot-automerge.yml
     permissions:
       contents: write
