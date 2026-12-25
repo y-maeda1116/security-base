@@ -23,3 +23,19 @@ updates:
     labels:
       - "dependencies"
       - "automated"
+
+  # 共通ワークフローを試すための見本 (test-reusable.yml)。使う側には届かないので、週に 1 つの PR にまとめる
+  - package-ecosystem: "npm"
+    directory: "/tests/samples/ts"
+    schedule:
+      interval: "weekly"
+    groups:
+      sample:
+        patterns: ["*"]
+    ignore:
+      # typescript-eslint が対応するまで上げられない
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    labels:
+      - "dependencies"
+      - "automated"

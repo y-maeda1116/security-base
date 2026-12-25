@@ -409,3 +409,100 @@ def test_workflows_are_never_distributed() -> None:
     config = yaml.safe_load((WORKFLOWS.parent.parent / "tools" / "sync" / "config.yaml").read_text(encoding="utf-8"))
     paths = [f["dst"] for f in config["files"]] + config["delete"]
     assert not [p for p in paths if p.startswith(".github/workflows/")]
+
+
+# ---------------------------------------------------------------- 見本での確認 (test-reusable.yml)
+
+AS_ACTION = WORKFLOWS.parent.parent / "tests" / "samples" / "as_action.rb"
+SAMPLES: list[dict[str, str]] = _jobs("test-reusable.yml")["sample"]["strategy"]["matrix"]["include"]
+
+
+def _as_action(source: Path, dest: Path, inputs: str = "") -> subprocess.CompletedProcess[str]:
+    return _bash(f'ruby "{AS_ACTION}" "{source}" "{dest}"', dest.parent, INPUTS=inputs, LC_ALL="C.UTF-8")
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=lambda s: s["name"])
+def test_sample_runs_every_step_of_the_workflow(tmp_path: Path, sample: dict[str, str]) -> None:
+    name = f"reusable-{sample['workflow']}.yml"
+    proc = _as_action(WORKFLOWS / name, tmp_path / "action", sample.get("inputs", ""))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    action = yaml.safe_load((tmp_path / "action" / "action.yml").read_text(encoding="utf-8"))
+    steps = [s for s in action["runs"]["steps"] if "name" in s]
+    (job,) = _jobs(name).values()
+    assert [s["name"] for s in steps] == [s["name"] for s in job["steps"] if s["name"] != "Checkout"]
+    if "fails-at" in sample:
+        (step,) = [s for s in steps if s["name"] == sample["fails-at"]]
+        assert ("finds" in sample) == ("run" in step)  # 出力を読める手順では、何を見つけるかも書く
+    for key, value in yaml.safe_load(sample.get("inputs", "{}")).items():
+        assert action["inputs"][key]["default"] == value
+
+
+@pytest.mark.parametrize(
+    ("body", "inputs", "ok"),
+    [
+        ("steps: []", "", True),
+        ("steps: []", "a: x", True),
+        ("steps: []", "typo: x", False),
+        ("{env: {A: b}, steps: []}", "", False),
+        ("{defaults: {run: {shell: sh}}, steps: []}", "", False),
+        ("steps: []\n  second:\n    steps: []", "", False),
+    ],
+)
+def test_as_action_fails_on_what_it_cannot_copy(tmp_path: Path, body: str, inputs: str, ok: bool) -> None:
+    source = tmp_path / "w.yml"
+    source.write_text(
+        f"name: w\non: {{workflow_call: {{inputs: {{a: {{type: string}}}}}}}}\njobs:\n  first:\n    {body}\n"
+    )
+    proc = _as_action(source, tmp_path / "action", inputs)
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("expected", "outcome", "reached", "ok"),
+    [
+        ("done", "success", "done", True),
+        ("Run bandit", "failure", "Run bandit", True),
+        ("Run bandit", "success", "done", False),
+        ("Run bandit", "failure", "Install uv", False),
+        ("Run bandit", "failure", None, False),
+        ("Run bandit", "cancelled", "Run bandit", False),
+        ("done", "failure", "Run bandit", False),
+        ("done", "failure", "done", False),
+        ("done", "skipped", None, False),
+        ("done", "", None, False),
+    ],
+)
+def test_sample_result_must_match_exactly(
+    tmp_path: Path, expected: str, outcome: str, reached: str | None, ok: bool
+) -> None:
+    if reached is not None:
+        (tmp_path / "last-step").write_text(reached)
+    script = _step("test-reusable.yml", "sample", "Compare with the expected result")["run"]
+    proc = _bash(script, tmp_path, EXPECTED=expected, OUTCOME=outcome, RUNNER_TEMP=str(tmp_path))
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(("output", "ok"), [("B307: eval", True), ("bandit: command not found", False), (None, False)])
+def test_sample_must_fail_for_the_expected_reason(tmp_path: Path, output: str | None, ok: bool) -> None:
+    (tmp_path / "last-step").write_text("Run bandit")
+    if output is not None:
+        (tmp_path / "last-output").write_text(output)
+    script = _step("test-reusable.yml", "sample", "Compare with the expected result")["run"]
+    env = {"EXPECTED": "Run bandit", "OUTCOME": "failure", "FINDS": "B307", "RUNNER_TEMP": str(tmp_path)}
+    proc = _bash(script, tmp_path, **env)
+    assert (proc.returncode == 0) == ok, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("body", "code"), [("echo out; echo err >&2", 0), ("echo out; echo err >&2; (exit 3); echo no", 3)]
+)
+def test_as_action_keeps_the_exit_code_and_output(tmp_path: Path, body: str, code: int) -> None:
+    source = tmp_path / "w.yml"
+    source.write_text(
+        "name: w\non: {workflow_call: {inputs: {}}}\njobs: {a: {steps: [{name: x, run: 'true'}]}}\n", encoding="utf-8"
+    )
+    assert _as_action(source, tmp_path / "action").returncode == 0
+    (tmp_path / "step.sh").write_text(body)
+    proc = _bash("bash action/run.sh step.sh", tmp_path, RUNNER_TEMP=str(tmp_path))
+    assert (proc.returncode, proc.stdout) == (code, "out\nerr\n")
+    assert (tmp_path / "last-output").read_text() == "out\nerr\n"
