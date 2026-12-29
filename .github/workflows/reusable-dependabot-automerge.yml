@@ -177,5 +177,19 @@ jobs:
             squash|merge|rebase) ;;
             *) echo "::error::merge-method が不正です: $MERGE_METHOD"; exit 1 ;;
           esac
-          # 待機中に Dependabot がリベースした場合は古いコミットをマージしない
-          gh pr merge "$PR_URL" "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA"
+          # ほかの PR のマージと重なると、GitHub が「Base branch was modified」で断ることがある。
+          # 競合ではなく Dependabot もリベースしないため、やり直さないと PR が残り続ける。
+          # それ以外の失敗 (競合など) はやり直さない
+          max=5
+          for ((i = 1; i <= max; i++)); do
+            # 待機中に Dependabot がリベースした場合は古いコミットをマージしない
+            if gh pr merge "$PR_URL" "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA" 2>"$RUNNER_TEMP/err.txt"; then
+              cat "$RUNNER_TEMP/err.txt" >&2
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/err.txt" >&2
+            grep -qF "Base branch was modified" "$RUNNER_TEMP/err.txt" || exit 1
+            [ "$i" -eq "$max" ] || sleep $((i * 5))
+          done
+          echo "::error::ほかのマージと重なり、${max} 回試してもマージできませんでした。このジョブを再実行してください"
+          exit 1

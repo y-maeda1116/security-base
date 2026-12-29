@@ -10,6 +10,7 @@
   取得の失敗だけを挟んで続けて 2 回、同じチェックの集まりで見たときだけマージに進む
 - 1 回見ただけではマージしない。チェックが無い・スキップだけでもマージしない
 - マージは head の SHA を固定して行う
+- ほかのマージと重なって断られたときだけ、同じ SHA のまま回数を限ってやり直す
 """
 
 from __future__ import annotations
@@ -61,6 +62,14 @@ gh() {
     echo "${line#*$'\t'}" > "$STUB_DIR/current"
     echo "${line%%$'\t'*}"
     return 0
+  fi
+  # マージの結果。待ち行列の 1 行が 1 回分のエラー文で、空行か行が尽きたら成功
+  if [ "$1 $2" = "pr merge" ]; then
+    local m=0
+    [ -f "$STUB_DIR/idx" ] && read -r m < "$STUB_DIR/idx"
+    mapfile -t -s "$m" -n 1 lines < "$STUB_DIR/queue"
+    echo $((m + 1)) > "$STUB_DIR/idx"
+    if [ -n "${lines[0]:-}" ]; then echo "${lines[0]}" >&2; return 1; fi
   fi
   return 0
 }
@@ -404,3 +413,30 @@ def test_invalid_merge_method_does_not_merge(method: str) -> None:
     r = _run(MERGE, env)
     assert r.code != 0
     assert r.gh_calls == []
+
+
+BASE_MODIFIED = "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
+MERGE_ENV = {"GH_TOKEN": "x", "PR_URL": "u", "HEAD_SHA": "a" * 40, "MERGE_METHOD": "squash"}
+MERGE_CALL = f"pr merge u --squash --match-head-commit {'a' * 40}"
+MAX_MERGE_TRIES = 5
+
+
+def test_merge_retries_only_when_base_was_modified() -> None:
+    conflict = "GraphQL: Pull Request has merge conflicts (mergePullRequest)"
+    unclean = "X Pull request o/r#1 is not mergeable: the merge commit cannot be cleanly created."
+    head_moved = "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"
+    cases = [
+        ([BASE_MODIFIED], 0, 2),
+        ([BASE_MODIFIED] * (MAX_MERGE_TRIES - 1), 0, MAX_MERGE_TRIES),
+        ([BASE_MODIFIED] * MAX_MERGE_TRIES, 1, MAX_MERGE_TRIES),
+        ([conflict], 1, 1),
+        ([unclean], 1, 1),
+        ([head_moved], 1, 1),
+        ([BASE_MODIFIED, conflict], 1, 2),
+    ]
+    for errors, code, tries in cases:
+        r = _run(MERGE, MERGE_ENV, errors)
+        assert r.code == code, errors
+        assert r.gh_calls == [MERGE_CALL] * tries, errors
+        assert all(e in r.err for e in errors)
+        assert ("再実行してください" in r.out) == (len(errors) == MAX_MERGE_TRIES)
