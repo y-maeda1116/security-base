@@ -20,9 +20,12 @@ jobs:
   plan:
     name: Drift check (gh infra plan)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       # 未登録なら以降のステップが不透明なエラーで失敗するため、最初に fail-fast。
       # secret は env 経由で渡し、${{ }} 展開を run: の本文に埋め込まない。
@@ -53,6 +56,7 @@ jobs:
   registration:
     name: Registration check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -71,6 +75,7 @@ jobs:
     # 取り消しやスキップも「確かめられなかった」なので知らせる
     if: ${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       issues: write
     steps:
@@ -109,6 +114,7 @@ jobs:
     needs: [plan, registration]
     # if を書かない: needs がすべて成功したときだけ動く
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       issues: write
     steps:

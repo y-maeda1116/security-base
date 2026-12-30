@@ -36,7 +36,7 @@ on:
         type: string
         default: "squash"
       timeout-minutes:
-        description: "他チェックの完了を待つ最大時間 (分)"
+        description: "他チェックの完了を待つ最大時間 (分)。ジョブは 60 分で打ち切るため、50 以下にする"
         required: false
         type: number
         default: 30
@@ -49,6 +49,8 @@ jobs:
     name: Dependabot Auto-merge
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    # 入力の timeout-minutes (待つ時間) より長くする。式では足し算ができないため、固定の値にする
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write

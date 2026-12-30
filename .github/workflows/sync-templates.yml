@@ -24,6 +24,7 @@ jobs:
   sync:
     name: Sync to template repositories
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # 未登録なら以降のステップが不透明なエラーで失敗するため、最初に fail-fast。
       # secret は env 経由で渡し、${{ }} 展開を run: の本文に埋め込まない。
@@ -39,6 +40,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       # 版の既定値は reusable-go-security.yml の 1 か所に書き、ここから読む
       - name: Read Go version
