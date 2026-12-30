@@ -19,6 +19,7 @@ jobs:
   analyze:
     name: Analyze
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       # 解析結果 (SARIF) を Security タブへアップロードするため
       security-events: write

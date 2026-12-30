@@ -36,7 +36,7 @@ on:
         type: string
         default: "squash"
       timeout-minutes:
-        description: "他チェックの完了を待つ最大時間 (分)"
+        description: "他チェックの完了を待つ最大時間 (分)。1 から 50 までの整数"
         required: false
         type: number
         default: 30
@@ -49,6 +49,8 @@ jobs:
     name: Dependabot Auto-merge
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    # 入力の timeout-minutes (待つ時間) の上限 (50 分) より長くする
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
@@ -87,6 +89,11 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         run: |
+          # ジョブの制限時間 (60 分) に先に掛かると、理由が出ないまま打ち切られる
+          if ! [[ "$TIMEOUT_MINUTES" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
+            echo "::error::timeout-minutes は 1 から 50 までの整数を指定してください: $TIMEOUT_MINUTES"
+            exit 1
+          fi
           # gh pr checks は actions: read が要り、非公開リポジトリでは読めない。呼び出し側の権限を
           # 増やさずに済むよう、checks: read / statuses: read だけで読める REST API を使う。
           # 自身と同じ名前のチェックは、再実行などで別の実行の分が残っていても数えない

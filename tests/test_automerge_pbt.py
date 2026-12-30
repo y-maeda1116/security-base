@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import pytest
 import yaml
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -289,6 +290,29 @@ def _check(bucket_choices: list[str] | None = None) -> st.SearchStrategy[Check]:
             "workflow": st.sampled_from(WORKFLOWS),
         }
     )
+
+
+@pytest.mark.parametrize("minutes", ["1", "9", "30", "49", "50"])
+def test_wait_accepts_minutes_within_the_job_limit(minutes: str) -> None:
+    done: Poll = [{"name": "ci", "bucket": "pass", "workflow": "CI"}]
+    env = {"GH_TOKEN": "x", "REPO": "o/r", "HEAD_SHA": "a" * 40, "RUN_ID": RUN_ID, "TIMEOUT_MINUTES": minutes}
+    assert _run(WAIT, env, [_to_line(0, done)] * 2).code == 0
+
+
+@pytest.mark.parametrize("minutes", ["51", "60", "90", "360", "0", "-5", "30.5", "", "abc", "050"])
+def test_wait_rejects_minutes_beyond_the_job_limit(minutes: str) -> None:
+    """ジョブの制限時間で理由なく打ち切られる前に、入力の誤りとして失敗する。"""
+    done: Poll = [{"name": "ci", "bucket": "pass", "workflow": "CI"}]
+    env = {"GH_TOKEN": "x", "REPO": "o/r", "HEAD_SHA": "a" * 40, "RUN_ID": RUN_ID, "TIMEOUT_MINUTES": minutes}
+    r = _run(WAIT, env, [_to_line(0, done)] * 2)
+    assert r.code == 1
+    assert "::error::timeout-minutes は" in r.out
+    assert r.gh_calls == []
+
+
+def test_job_limit_leaves_room_after_the_longest_wait() -> None:
+    limit = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["automerge"]["timeout-minutes"]
+    assert limit >= 50 + 10
 
 
 # 自分のチェックはどの状態でもよい（数えない）

@@ -14,7 +14,8 @@ require "yaml"
 
 # 写せないもの (env・defaults・if など) が増えたら、黙って落とさずに失敗にする
 WORKFLOW_KEYS = ["name", true, "permissions", "jobs"].freeze # true は on (YAML 1.1)
-JOB_KEYS = %w[name runs-on permissions steps].freeze
+# timeout-minutes は Action に書けないため写さない。見本を動かすジョブ (test-reusable.yml) の制限時間が効く
+JOB_KEYS = %w[name runs-on timeout-minutes permissions steps].freeze
 
 def only!(where, hash, allowed)
   extra = hash.keys - allowed
