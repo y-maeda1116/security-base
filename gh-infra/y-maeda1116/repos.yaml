@@ -146,3 +146,5 @@ repositories:
   - name: nihon-no-shiro
 
   - name: cam-cheat-sheet
+
+  - name: train-cab
